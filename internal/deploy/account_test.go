@@ -141,6 +141,9 @@ func TestFundWithoutSignerFailsClearly(t *testing.T) {
 
 func TestFormatStroops(t *testing.T) {
 	tests := map[int64]string{
+		-12_345_678:    "-1.2345678",
+		-10_000_000:    "-1.0000000",
+		-1:             "-0.0000001",
 		0:              "0.0000000",
 		1:              "0.0000001",
 		10_000_000:     "1.0000000",

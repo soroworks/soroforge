@@ -498,6 +498,12 @@ contracts:
       - {type: u32, value: 1}
 ```
 
+Example — deploy and initialize the `counter` contract on testnet:
+
+```sh
+soroforge deploy --network testnet --contract counter
+```
+
 > [!WARNING]
 > **Front-running risk:** An initializer is submitted as a separate transaction immediately after the contract is created. Between contract creation and initializer confirmation, there is a window where another party could attempt to front-run the initializer call and claim ownership.
 >
@@ -528,6 +534,15 @@ contracts:
 | `SOROFORGE_CONFIG` | Config file path (default `./soroforge.yaml`). |
 | `TEST_DATABASE_URL` | Enables Postgres integration tests. |
 | `SOROFORGE_LIVE` | Enables the live testnet smoke tests. |
+
+Example — configure a local SQLite database and deployer key via environment variables:
+
+```sh
+export DATABASE_URL="sqlite:///./soroforge.db"
+export SOROFORGE_SECRET_KEY="S..."
+export SOROFORGE_LOG_FORMAT="json"
+soroforge deploy --network testnet
+```
 
 **Browser dashboards (CORS).** By default the API sends no CORS headers, so
 only same-origin or non-browser clients can call it. Set
