@@ -769,6 +769,12 @@ against the release's `checksums.txt` — and runs one soroforge command, so a
 workflow needs a single `uses:` line. The command's exit code is the step's,
 so `status --all` fails the job on drift.
 
+```yaml
+- uses: soroworks/soroforge@main
+  with:
+    args: status --all
+```
+
 | Input | Default | Meaning |
 |---|---|---|
 | `version` | `latest` | Release to install, e.g. `v0.2.0`. `latest` is resolved through the GitHub API with the workflow token. |
