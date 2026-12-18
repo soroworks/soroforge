@@ -120,9 +120,19 @@ the ledger closes — and only then reports success and records the upgrade. If
 the contract still runs something else, the upgrade fails with both hashes and
 nothing is recorded.
 
+```bash
+# Deploy a contract and renew its TTL in one step
+soroforge deploy token --extend-ttl
+```
+
 ---
 
 ## Install
+
+```bash
+# Install the latest release binary with Go
+go install github.com/soroworks/soroforge/cmd/soroforge@latest
+```
 
 ### Release binaries
 

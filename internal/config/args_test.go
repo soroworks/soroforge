@@ -544,6 +544,16 @@ func TestParseArgFlag(t *testing.T) {
 			wantType: xdr.ScValTypeScvU32,
 			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(7), *v.U32) },
 		},
+		"u32 zero boundary": {
+			flag:     "u32:0",
+			wantType: xdr.ScValTypeScvU32,
+			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(0), *v.U32) },
+		},
+		"u32 max boundary": {
+			flag:     "u32:4294967295",
+			wantType: xdr.ScValTypeScvU32,
+			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(4294967295), *v.U32) },
+		},
 		"string with spaces": {
 			flag:     "string:Example Token",
 			wantType: xdr.ScValTypeScvString,
@@ -597,6 +607,14 @@ func TestParseArgFlagRejectsBadInput(t *testing.T) {
 		flag    string
 		wantErr string
 	}{
+		"empty input": {
+			flag:    "",
+			wantErr: "missing type",
+		},
+		"whitespace only": {
+			flag:    "   ",
+			wantErr: "missing type",
+		},
 		"missing type": {
 			flag:    ":7",
 			wantErr: "missing type",
