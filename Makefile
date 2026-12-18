@@ -40,20 +40,24 @@ test-race: ## Run tests with the race detector
 	go test -race ./...
 
 .PHONY: cover
+## Run tests and open a coverage report
 cover: ## Run tests and open a coverage report
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out
 
 .PHONY: cover-report
+## Print per-package coverage as CI reports it (excludes test helpers)
 cover-report: ## Print per-package coverage as CI reports it (excludes test helpers)
 	go test -coverprofile=coverage.out ./...
 	@scripts/coverage.sh coverage.out
 
 .PHONY: test-integration
+## Run tests including the Postgres integration suite
 test-integration: ## Run tests including the Postgres integration suite
 	TEST_DATABASE_URL="$(DATABASE_URL)" go test ./... -count=1
 
 .PHONY: test-live
+## Run the read-only smoke tests against live Stellar testnet
 test-live: ## Run the read-only smoke tests against live Stellar testnet
 	SOROFORGE_LIVE=1 go test ./internal/stellar/ -run Live -v -count=1
 
