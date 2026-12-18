@@ -18,9 +18,23 @@ DATABASE_URL ?= postgres://soroforge:soroforge@localhost:5432/soroforge?sslmode=
 .DEFAULT_GOAL := help
 
 .PHONY: help
-help: ## Show this help
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+## Show this help
+help:
+	@awk ' \
+		/^## / { desc = substr($$0, 4); next } \
+		/^[a-zA-Z0-9_-]+:/ { \
+			name = substr($$0, 1, index($$0, ":") - 1); \
+			if (match($$0, /## /)) { \
+				printf "  \033[36m%-18s\033[0m %s\n", name, substr($$0, RSTART + 3); \
+				desc = ""; \
+				next; \
+			} \
+			if (desc != "") { printf "  \033[36m%-18s\033[0m %s\n", name, desc } \
+			desc = ""; \
+			next \
+		} \
+		{ desc = "" } \
+	' $(MAKEFILE_LIST)
 
 . PHONY: build
 build: ## Build the binary into bin/
@@ -41,24 +55,24 @@ test-race: ## Run tests with the race detector
 
 .PHONY: cover
 ## Run tests and open a coverage report
-cover: ## Run tests and open a coverage report
+cover:
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out
 
 .PHONY: cover-report
 ## Print per-package coverage as CI reports it (excludes test helpers)
-cover-report: ## Print per-package coverage as CI reports it (excludes test helpers)
+cover-report:
 	go test -coverprofile=coverage.out ./...
 	@scripts/coverage.sh coverage.out
 
 .PHONY: test-integration
 ## Run tests including the Postgres integration suite
-test-integration: ## Run tests including the Postgres integration suite
+test-integration:
 	TEST_DATABASE_URL="$(DATABASE_URL)" go test ./... -count=1
 
 .PHONY: test-live
 ## Run the read-only smoke tests against live Stellar testnet
-test-live: ## Run the read-only smoke tests against live Stellar testnet
+test-live:
 	SOROFORGE_LIVE=1 go test ./internal/stellar/ -run Live -v -count=1
 
 .PHONY: test-e2e
