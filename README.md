@@ -988,6 +988,16 @@ you want managed backups. A single SQLite file is local: writes serialise, so
 two concurrent `soroforge` processes on one file contend (the driver's busy
 timeout absorbs short bursts, but it is not a shared database).
 
+**Example: set up a local SQLite database**
+
+```bash
+# No Docker needed
+export DATABASE_URL="sqlite:///./soroforge.db"
+./bin/soroforge migrate up
+./bin/soroforge list   # should succeed with an empty history
+```
+
+
 To move history between backends, use `soroforge history export` on one and
 `soroforge history import` on the other — ids and timestamps carry through.
 
