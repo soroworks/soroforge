@@ -144,7 +144,12 @@ gh attestation verify soroforge -R soroworks/soroforge
 ```
 
 `checksums.txt` in the release still lists SHA-256 sums for every archive and
-SBOM.
+SBOM:
+
+```bash
+sha256sum -c checksums.txt --ignore-missing
+./soroforge version
+```
 
 ### Container image
 
@@ -167,6 +172,12 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   -e DATABASE_URL -e SOROFORGE_SECRET_KEY -e SOROFORGE_API_TOKEN \
   -e SOROFORGE_API_ADDR=0.0.0.0:8080 \
   ghcr.io/soroworks/soroforge:latest serve
+```
+
+Verify the running container is healthy:
+
+```bash
+curl -fsS http://127.0.0.1:8080/healthz
 ```
 
 The image runs as a non-root user and contains no secrets; pass them through the

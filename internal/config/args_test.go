@@ -735,6 +735,14 @@ func TestParseArgsJSONRejectsBadInput(t *testing.T) {
 			raw:     ``,
 			wantErr: "EOF",
 		},
+		"whitespace only": {
+			raw:     "   \n\t ",
+			wantErr: "EOF",
+		},
+		"missing type": {
+			raw:     `[{"value": 1}]`,
+			wantErr: "arg[0]",
+		},
 	}
 
 	for name, tc := range tests {
@@ -809,6 +817,42 @@ func TestParseArgsFile(t *testing.T) {
 func TestParseArgsFileReportsBadPath(t *testing.T) {
 	_, err := ParseArgsFile(filepath.Join(t.TempDir(), "absent.json"))
 	assert.ErrorContains(t, err, "read args file")
+}
+
+func TestParseArgsFileEdgeCases(t *testing.T) {
+	tests := map[string]struct {
+		content string
+		wantLen int
+		wantErr string
+	}{
+		"empty array": {
+			content: `[]`,
+			wantLen: 0,
+		},
+		"empty file": {
+			content: ``,
+			wantErr: "EOF",
+		},
+		"invalid json": {
+			content: `{`,
+			wantErr: "unexpected EOF",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "args.json")
+			require.NoError(t, os.WriteFile(path, []byte(tc.content), 0o600))
+
+			args, err := ParseArgsFile(path)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, args, tc.wantLen)
+		})
+	}
 }
 
 func TestArgsToJSONRoundTrips(t *testing.T) {
