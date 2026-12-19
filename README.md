@@ -1057,6 +1057,16 @@ you want managed backups. A single SQLite file is local: writes serialise, so
 two concurrent `soroforge` processes on one file contend (the driver's busy
 timeout absorbs short bursts, but it is not a shared database).
 
+**Example: set up a local SQLite database**
+
+```bash
+# No Docker needed
+export DATABASE_URL="sqlite:///./soroforge.db"
+./bin/soroforge migrate up
+./bin/soroforge list   # should succeed with an empty history
+```
+
+
 To move history between backends, use `soroforge history export` on one and
 `soroforge history import` on the other — ids and timestamps carry through.
 
@@ -1125,6 +1135,17 @@ described in [`internal/keyseal/keyseal.go`](internal/keyseal/keyseal.go).
   laptop that also deploys to testnet.
 - Always `--dry-run` against mainnet first.
 
+For example, encrypting a keystore and using it for a dry run:
+
+```bash
+# Encrypt the plain keystore once.
+soroforge keys encrypt ~/.soroforge/deployer
+
+# Use the encrypted file; SoroForge prompts for the passphrase.
+export SOROFORGE_KEYSTORE_PATH=~/.soroforge/deployer
+soroforge deploy counter --dry-run
+```
+
 **HTTP API:** the server refuses to start without `SOROFORGE_API_TOKEN` or
 `SOROFORGE_API_TOKENS`, and rejects tokens shorter than 16 characters. Tokens
 are compared in constant time, since a naive comparison leaks how much of the
@@ -1174,6 +1195,13 @@ service — point `SOROFORGE_SIGNER_COMMAND` at an executable and set
 ```bash
 export SOROFORGE_SIGNER_COMMAND=/usr/local/bin/my-hsm-signer
 export SOROFORGE_SIGNER_PUBLIC_KEY=GABC...
+```
+
+For example, once both variables are set, deploy as usual and SoroForge calls
+the signer automatically:
+
+```bash
+soroforge deploy counter --dry-run
 ```
 
 SoroForge never sees the private key. It runs the command directly (no shell),

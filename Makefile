@@ -37,38 +37,46 @@ help:
 	' $(MAKEFILE_LIST)
 
 . PHONY: build
-build: ## Build the binary into bin/
+## Build the binary into bin/
+build:
 	@mkdir -p $(BIN_DIR)
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(BINARY) $(CMD)
 
 .PHONY: install
-install: ## Install the binary into GOPATH/bin
+## Install the binary into GOPATH/bin
+install:
 	go install -trimpath -ldflags "$(LDFLAGS)" $(CMD)
 
 .PHONY: test
-test: ## Run all tests (no network or database required)
+## Run all tests (no network or database required)
+test:
 	go test ./...
 
 .PHONY: test-race
-test-race: ## Run tests with the race detector
+## Run tests with the race detector
+test-race:
 	go test -race ./...
 
 .PHONY: cover
-cover: ## Run tests and open a coverage report
+## Run tests and open a coverage report
+cover:
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out
 
 .PHONY: cover-report
-cover-report: ## Print per-package coverage as CI reports it (excludes test helpers)
+## Print per-package coverage as CI reports it (excludes test helpers)
+cover-report:
 	go test -coverprofile=coverage.out ./...
 	@scripts/coverage.sh coverage.out
 
 .PHONY: test-integration
-test-integration: ## Run tests including the Postgres integration suite
+## Run tests including the Postgres integration suite
+test-integration:
 	TEST_DATABASE_URL="$(DATABASE_URL)" go test ./... -count=1
 
 .PHONY: test-live
-test-live: ## Run the read-only smoke tests against live Stellar testnet
+## Run the read-only smoke tests against live Stellar testnet
+test-live:
 	SOROFORGE_LIVE=1 go test ./internal/stellar/ -run Live -v -count=1
 
 .PHONY: test-e2e
