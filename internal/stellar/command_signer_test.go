@@ -287,3 +287,50 @@ func TestCommandSignerRejectsMissingInputs(t *testing.T) {
 	_, err = signer.Sign("", tx)
 	assert.ErrorContains(t, err, "empty network passphrase")
 }
+
+func TestNewCommandSignerEdgeCases(t *testing.T) {
+	full := keypair.MustRandom()
+
+	tests := map[string]struct {
+		opts        CommandSignerOptions
+		wantErr     string
+		wantCmd     string
+		wantArgs    []string
+		wantTimeout bool
+	}{
+		"whitespace-only command": {
+			opts:    CommandSignerOptions{Command: "   \t\n", Address: full.Address()},
+			wantErr: "command is empty",
+		},
+		"whitespace-only address": {
+			opts:    CommandSignerOptions{Command: "/bin/sign", Address: "   "},
+			wantErr: "public key is required",
+		},
+		"command with extra whitespace and args": {
+			opts: CommandSignerOptions{
+				Command: "  /bin/sign   --key  my-key  ",
+				Address: full.Address(),
+				Timeout: -1,
+			},
+			wantCmd:     "/bin/sign",
+			wantArgs:    []string{"--key", "my-key"},
+			wantTimeout: true,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			signer, err := NewCommandSigner(tc.opts)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantCmd, signer.command)
+			assert.Equal(t, tc.wantArgs, signer.args)
+			if tc.wantTimeout {
+				assert.Equal(t, DefaultSignerTimeout, signer.timeout)
+			}
+		})
+	}
+}

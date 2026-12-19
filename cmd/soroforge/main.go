@@ -42,6 +42,7 @@ type driftError struct {
 	detail string
 }
 
+// Error returns the human-readable drift detail.
 func (e *driftError) Error() string { return e.detail }
 
 // unavailableError signals that a verify check completed but found no
@@ -50,4 +51,5 @@ type unavailableError struct {
 	detail string
 }
 
+// Error returns the human-readable unavailability detail.
 func (e *unavailableError) Error() string { return e.detail }

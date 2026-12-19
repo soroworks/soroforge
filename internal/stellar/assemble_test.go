@@ -58,6 +58,51 @@ func TestBuildRejectsMissingInputs(t *testing.T) {
 	assert.ErrorContains(t, err, "no operation")
 }
 
+func TestBuildEdgeCases(t *testing.T) {
+	accountID := keypair.MustRandom().Address()
+	op := UploadWasmOp([]byte("wasm"), accountID)
+
+	tests := map[string]struct {
+		baseFee        int64
+		timeoutSeconds int64
+		wantFee        uint32
+	}{
+		"zero base fee and timeout default to minimums": {
+			baseFee:        0,
+			timeoutSeconds: 0,
+			wantFee:        txnbuild.MinBaseFee,
+		},
+		"negative base fee and timeout default to minimums": {
+			baseFee:        -50,
+			timeoutSeconds: -10,
+			wantFee:        txnbuild.MinBaseFee,
+		},
+		"custom base fee above minimum is preserved": {
+			baseFee:        txnbuild.MinBaseFee * 3,
+			timeoutSeconds: 60,
+			wantFee:        txnbuild.MinBaseFee * 3,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			source := &txnbuild.SimpleAccount{
+				AccountID: accountID,
+				Sequence:  10,
+			}
+			tx, err := Build(BuildParams{
+				Source:         source,
+				Operation:      op,
+				BaseFee:        tc.baseFee,
+				TimeoutSeconds: tc.timeoutSeconds,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantFee, tx.ToXDR().Fee())
+			assert.Equal(t, int64(11), tx.SequenceNumber())
+		})
+	}
+}
+
 func TestAssembleAppliesSorobanDataAndResourceFee(t *testing.T) {
 	// This is the behaviour the whole submission path depends on: the Go SDK
 	// has no assembleTransaction helper, so SoroForge folds the simulation

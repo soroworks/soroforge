@@ -73,6 +73,12 @@ Other pinned dependencies: `pgx/v5 v5.11.0`, `golang-migrate/v4 v4.20.1`,
 `cobra v1.10.2`, `chi/v5 v5.3.2`, `testify v1.12.1`, `yaml.v3 v3.0.1`,
 `modernc.org/sqlite v1.60.1` (pure Go, no CGO).
 
+For example, check the pinned SDK version with:
+
+```bash
+go list -m github.com/stellar/go-stellar-sdk
+```
+
 ---
 
 ## How deploying works
@@ -120,9 +126,19 @@ the ledger closes — and only then reports success and records the upgrade. If
 the contract still runs something else, the upgrade fails with both hashes and
 nothing is recorded.
 
+```bash
+# Deploy a contract and renew its TTL in one step
+soroforge deploy token --extend-ttl
+```
+
 ---
 
 ## Install
+
+```bash
+# Install the latest release binary with Go
+go install github.com/soroworks/soroforge/cmd/soroforge@latest
+```
 
 ### Release binaries
 
@@ -144,7 +160,12 @@ gh attestation verify soroforge -R soroworks/soroforge
 ```
 
 `checksums.txt` in the release still lists SHA-256 sums for every archive and
-SBOM.
+SBOM:
+
+```bash
+sha256sum -c checksums.txt --ignore-missing
+./soroforge version
+```
 
 ### Container image
 
@@ -167,6 +188,12 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   -e DATABASE_URL -e SOROFORGE_SECRET_KEY -e SOROFORGE_API_TOKEN \
   -e SOROFORGE_API_ADDR=0.0.0.0:8080 \
   ghcr.io/soroworks/soroforge:latest serve
+```
+
+Verify the running container is healthy:
+
+```bash
+curl -fsS http://127.0.0.1:8080/healthz
 ```
 
 The image runs as a non-root user and contains no secrets; pass them through the
@@ -300,6 +327,12 @@ contracts:
         constructor_args:
           - {type: address, value: GABC...}
         salt: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+```
+
+Validate a configuration file locally before deploying:
+
+```sh
+soroforge validate --config soroforge.yaml
 ```
 
 **Networks.** Any number, named freely. The passphrase is required rather than
@@ -448,6 +481,12 @@ constructor_args:
 
 Quote anything beyond float64's exact range, or YAML will round it before
 SoroForge sees it. The `xdr` type accepts a pre-encoded `ScVal`, so a type not
+covered here can still be passed by encoding it first:
+
+```yaml
+constructor_args:
+  - {type: xdr, value: "AAAAAwAAAAE="}
+```
 listed here is never a hard block.
 
 Adding a type means one case in
@@ -498,6 +537,12 @@ contracts:
       - {type: u32, value: 1}
 ```
 
+Example — deploy and initialize the `counter` contract on testnet:
+
+```sh
+soroforge deploy --network testnet --contract counter
+```
+
 > [!WARNING]
 > **Front-running risk:** An initializer is submitted as a separate transaction immediately after the contract is created. Between contract creation and initializer confirmation, there is a window where another party could attempt to front-run the initializer call and claim ownership.
 >
@@ -528,6 +573,15 @@ contracts:
 | `SOROFORGE_CONFIG` | Config file path (default `./soroforge.yaml`). |
 | `TEST_DATABASE_URL` | Enables Postgres integration tests. |
 | `SOROFORGE_LIVE` | Enables the live testnet smoke tests. |
+
+Example — configure a local SQLite database and deployer key via environment variables:
+
+```sh
+export DATABASE_URL="sqlite:///./soroforge.db"
+export SOROFORGE_SECRET_KEY="S..."
+export SOROFORGE_LOG_FORMAT="json"
+soroforge deploy --network testnet
+```
 
 **Browser dashboards (CORS).** By default the API sends no CORS headers, so
 only same-origin or non-browser clients can call it. Set
@@ -768,6 +822,12 @@ The repository is a composite action that installs a release binary — verified
 against the release's `checksums.txt` — and runs one soroforge command, so a
 workflow needs a single `uses:` line. The command's exit code is the step's,
 so `status --all` fails the job on drift.
+
+```yaml
+- uses: soroworks/soroforge@main
+  with:
+    args: status --all
+```
 
 | Input | Default | Meaning |
 |---|---|---|

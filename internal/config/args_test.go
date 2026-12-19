@@ -544,6 +544,16 @@ func TestParseArgFlag(t *testing.T) {
 			wantType: xdr.ScValTypeScvU32,
 			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(7), *v.U32) },
 		},
+		"u32 zero boundary": {
+			flag:     "u32:0",
+			wantType: xdr.ScValTypeScvU32,
+			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(0), *v.U32) },
+		},
+		"u32 max boundary": {
+			flag:     "u32:4294967295",
+			wantType: xdr.ScValTypeScvU32,
+			check:    func(t *testing.T, v xdr.ScVal) { assert.Equal(t, xdr.Uint32(4294967295), *v.U32) },
+		},
 		"string with spaces": {
 			flag:     "string:Example Token",
 			wantType: xdr.ScValTypeScvString,
@@ -597,6 +607,14 @@ func TestParseArgFlagRejectsBadInput(t *testing.T) {
 		flag    string
 		wantErr string
 	}{
+		"empty input": {
+			flag:    "",
+			wantErr: "missing type",
+		},
+		"whitespace only": {
+			flag:    "   ",
+			wantErr: "missing type",
+		},
 		"missing type": {
 			flag:    ":7",
 			wantErr: "missing type",
@@ -735,6 +753,14 @@ func TestParseArgsJSONRejectsBadInput(t *testing.T) {
 			raw:     ``,
 			wantErr: "EOF",
 		},
+		"whitespace only": {
+			raw:     "   \n\t ",
+			wantErr: "EOF",
+		},
+		"missing type": {
+			raw:     `[{"value": 1}]`,
+			wantErr: "arg[0]",
+		},
 	}
 
 	for name, tc := range tests {
@@ -809,6 +835,42 @@ func TestParseArgsFile(t *testing.T) {
 func TestParseArgsFileReportsBadPath(t *testing.T) {
 	_, err := ParseArgsFile(filepath.Join(t.TempDir(), "absent.json"))
 	assert.ErrorContains(t, err, "read args file")
+}
+
+func TestParseArgsFileEdgeCases(t *testing.T) {
+	tests := map[string]struct {
+		content string
+		wantLen int
+		wantErr string
+	}{
+		"empty array": {
+			content: `[]`,
+			wantLen: 0,
+		},
+		"empty file": {
+			content: ``,
+			wantErr: "EOF",
+		},
+		"invalid json": {
+			content: `{`,
+			wantErr: "unexpected EOF",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "args.json")
+			require.NoError(t, os.WriteFile(path, []byte(tc.content), 0o600))
+
+			args, err := ParseArgsFile(path)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, args, tc.wantLen)
+		})
+	}
 }
 
 func TestArgsToJSONRoundTrips(t *testing.T) {
@@ -985,6 +1047,44 @@ func TestParseSalt(t *testing.T) {
 		_, err := ParseSalt("zz")
 		assert.ErrorContains(t, err, "not valid hex")
 	})
+
+	edgeCases := []struct {
+		name    string
+		input   string
+		wantErr string
+	}{
+		{
+			name:    "empty input rejected",
+			input:   "",
+			wantErr: "32 bytes",
+		},
+		{
+			name:    "whitespace only rejected",
+			input:   "   ",
+			wantErr: "32 bytes",
+		},
+		{
+			name:    "odd-length hex rejected",
+			input:   "001",
+			wantErr: "not valid hex",
+		},
+		{
+			name:  "surrounding whitespace trimmed",
+			input: "  0x00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff  ",
+		},
+	}
+	for _, tc := range edgeCases {
+		t.Run(tc.name, func(t *testing.T) {
+			salt, err := ParseSalt(tc.input)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, byte(0x00), salt[0])
+			assert.Equal(t, byte(0xff), salt[31])
+		})
+	}
 }
 
 func ExampleParseSalt() {
@@ -1113,15 +1213,66 @@ func ExampleParseCLIArgs() {
 }
 
 func TestParseCLIArgs(t *testing.T) {
-	args, err := ParseCLIArgs([]string{"u32:7", "string:test", "void"})
-	require.NoError(t, err)
-	require.Len(t, args, 3)
-	assert.Equal(t, ArgU32, args[0].Type)
-	assert.Equal(t, ArgString, args[1].Type)
-	assert.Equal(t, ArgVoid, args[2].Type)
+	tests := []struct {
+		name      string
+		input     []string
+		wantLen   int
+		wantTypes []string
+		wantErr   string
+	}{
+		{
+			name:      "valid mixed types",
+			input:     []string{"u32:7", "string:test", "void"},
+			wantLen:   3,
+			wantTypes: []string{ArgU32, ArgString, ArgVoid},
+		},
+		{
+			name:    "empty slice",
+			input:   []string{},
+			wantLen: 0,
+		},
+		{
+			name:    "nil slice",
+			input:   nil,
+			wantLen: 0,
+		},
+		{
+			name:      "boundary empty string value",
+			input:     []string{"string:", "u32:0"},
+			wantLen:   2,
+			wantTypes: []string{ArgString, ArgU32},
+		},
+		{
+			name:    "invalid arg at index 1",
+			input:   []string{"u32:7", "bad"},
+			wantErr: "arg[1]",
+		},
+		{
+			name:    "empty arg string",
+			input:   []string{""},
+			wantErr: "arg[0]",
+		},
+		{
+			name:    "unknown type",
+			input:   []string{"u99:1"},
+			wantErr: "arg[0]",
+		},
+	}
 
-	_, err = ParseCLIArgs([]string{"u32:7", "bad"})
-	assert.ErrorContains(t, err, "arg[1]")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			args, err := ParseCLIArgs(tc.input)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, args, tc.wantLen)
+			for i, wantType := range tc.wantTypes {
+				assert.Equal(t, wantType, args[i].Type)
+			}
+		})
+	}
 }
 
 func TestArgToScVal256BitIntegers(t *testing.T) {

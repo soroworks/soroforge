@@ -595,6 +595,71 @@ contracts:
 	assert.Equal(t, "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", usdc.Asset)
 }
 
+func TestIsSAC(t *testing.T) {
+	tests := []struct {
+		name     string
+		contract Contract
+		want     bool
+	}{
+		{
+			name:     "empty contract",
+			contract: Contract{},
+			want:     false,
+		},
+		{
+			name:     "wasm contract without asset",
+			contract: Contract{Wasm: "target/contract.wasm"},
+			want:     false,
+		},
+		{
+			name:     "native XLM SAC",
+			contract: Contract{Asset: "native"},
+			want:     true,
+		},
+		{
+			name:     "issued asset SAC",
+			contract: Contract{Asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"},
+			want:     true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.contract.IsSAC())
+		})
+	}
+}
+
+func TestUpgradeFuncOrDefault(t *testing.T) {
+	tests := []struct {
+		name     string
+		contract Contract
+		want     string
+	}{
+		{
+			name:     "empty upgrade func falls back to default",
+			contract: Contract{},
+			want:     DefaultUpgradeFunc,
+		},
+		{
+			name:     "custom upgrade func is returned",
+			contract: Contract{UpgradeFunc: "admin_upgrade"},
+			want:     "admin_upgrade",
+		},
+		{
+			name:     "whitespace-only upgrade func is preserved",
+			contract: Contract{UpgradeFunc: " "},
+			want:     " ",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.contract.UpgradeFuncOrDefault())
+		})
+	}
+}
+
 func TestValidateAcceptsMissingWasmFile(t *testing.T) {
 	// Whether a contract has been built yet is not a property of the
 	// configuration; requiring the artifact at load time would make `soroforge
