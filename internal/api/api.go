@@ -273,6 +273,9 @@ func NewRouter(opts Options) (http.Handler, error) {
 			// The headers the API actually uses: the bearer token and JSON
 			// request bodies. Everything else stays unallowed.
 			AllowedHeaders: []string{"Authorization", "Content-Type"},
+			// Expose Location (async 202 job URL) and Retry-After (429 backoff
+			// delay) so cross-origin browser dashboards can read them.
+			ExposedHeaders: []string{"Location", "Retry-After"},
 			MaxAge:         int(preflightMaxAge / time.Second),
 			// No AllowCredentials: the API authenticates with bearer tokens in
 			// a header, not cookies, so browsers need not attach credentials
