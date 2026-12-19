@@ -630,6 +630,163 @@ func TestRateLimitAppliesToVersionedRoutesButNotHealth(t *testing.T) {
 	assert.Equal(t, http.StatusOK, health.Code)
 }
 
+func TestRateLimitAppliesToEveryAuthenticatedRouteAndNotProbes(t *testing.T) {
+	authedRoutes := []struct {
+		method  string
+		pattern string
+		path    string
+		body    any
+	}{
+		{http.MethodPost, "/v1/deploy", "/v1/deploy", map[string]any{"alias": "counter"}},
+		{http.MethodPost, "/v1/upgrade", "/v1/upgrade", map[string]any{"alias": "counter"}},
+		{http.MethodPost, "/v1/track", "/v1/track", map[string]any{"alias": "counter", "contract_id": "C123"}},
+		{http.MethodGet, "/v1/jobs/{id}", "/v1/jobs/some-job", nil},
+		{http.MethodGet, "/v1/networks", "/v1/networks", nil},
+		{http.MethodGet, "/v1/contracts", "/v1/contracts", nil},
+		{http.MethodGet, "/v1/contracts/{network}/{alias}/history", "/v1/contracts/testnet/counter/history", nil},
+		{http.MethodGet, "/v1/contracts/{network}/{alias}/status", "/v1/contracts/testnet/counter/status", nil},
+		{http.MethodGet, "/v1/contracts/{network}/status", "/v1/contracts/testnet/status", nil},
+		{http.MethodGet, "/v1/deployments/{id}", "/v1/deployments/1", nil},
+		{http.MethodGet, "/metrics", "/metrics", nil},
+	}
+
+	publicRoutes := map[string]bool{
+		"GET /health":       true,
+		"GET /ready":        true,
+		"GET /openapi.json": true,
+	}
+
+	newLimitedRouter := func(t *testing.T, burst int) http.Handler {
+		t.Helper()
+		svc := &fakeService{
+			deployResult:  &deploy.DeployResult{Alias: "counter"},
+			upgradeResult: &deploy.UpgradeResult{Alias: "counter"},
+			statusResult:  &deploy.StatusResult{Alias: "counter"},
+			networkStatus: &deploy.NetworkStatus{Network: "testnet", InSync: true, Contracts: []deploy.StatusResult{}},
+			contracts:     []store.Contract{},
+			deployments:   []store.Deployment{{ID: 1, Alias: "counter", Network: "testnet"}},
+		}
+		router, err := api.NewRouter(api.Options{
+			Service:        svc,
+			Tokens:         testTokens(),
+			Readiness:      healthyReadiness{},
+			MetricsEnabled: true,
+			RateLimit:      api.RateLimitOptions{RequestsPerSecond: 1, Burst: burst},
+		})
+		require.NoError(t, err)
+		return router
+	}
+
+	// Verify our table covers every non-public route mounted on the real router.
+	router := newLimitedRouter(t, 1)
+	covered := make(map[string]bool, len(authedRoutes))
+	for _, rt := range authedRoutes {
+		covered[rt.method+" "+rt.pattern] = true
+	}
+	err := chi.Walk(router.(chi.Routes), func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		key := method + " " + pattern
+		if publicRoutes[key] {
+			return nil
+		}
+		assert.True(t, covered[key], "authenticated route %s must be covered by the rate-limit table test", key)
+		return nil
+	})
+	require.NoError(t, err)
+
+	// Reference 429 response from /v1/contracts to assert identical headers/body on /metrics.
+	refRouter := newLimitedRouter(t, 1)
+	require.Equal(t, http.StatusOK, do(t, refRouter, http.MethodGet, "/v1/contracts", nil, nil).Code)
+	ref429 := do(t, refRouter, http.MethodGet, "/v1/contracts", nil, nil)
+	require.Equal(t, http.StatusTooManyRequests, ref429.Code)
+
+	for _, rt := range authedRoutes {
+		t.Run(rt.method+" "+rt.pattern, func(t *testing.T) {
+			rtRouter := newLimitedRouter(t, 1)
+
+			first := do(t, rtRouter, rt.method, rt.path, rt.body, nil)
+			assert.NotEqual(t, http.StatusTooManyRequests, first.Code)
+
+			second := do(t, rtRouter, rt.method, rt.path, rt.body, nil)
+			assert.Equal(t, http.StatusTooManyRequests, second.Code)
+			assert.Equal(t, ref429.Header().Get("Retry-After"), second.Header().Get("Retry-After"))
+			assert.Equal(t, ref429.Header().Get("Content-Type"), second.Header().Get("Content-Type"))
+			assert.JSONEq(t, ref429.Body.String(), second.Body.String())
+
+			// Public probes and openapi.json remain unauthenticated and unthrottled
+			// even while the client is over its limit.
+			empty := ""
+			for _, probe := range []string{"/health", "/ready", "/openapi.json"} {
+				probeRec := do(t, rtRouter, http.MethodGet, probe, nil, &empty)
+				assert.Equal(t, http.StatusOK, probeRec.Code, "public route %s must remain reachable", probe)
+			}
+		})
+	}
+}
+
+func TestRateLimitMetricsCountsBadTokensAndIsolatesClients(t *testing.T) {
+	svc := &fakeService{contracts: []store.Contract{}}
+	router, err := api.NewRouter(api.Options{
+		Service:        svc,
+		Tokens:         testTokens(),
+		Readiness:      healthyReadiness{},
+		MetricsEnabled: true,
+		RateLimit:      api.RateLimitOptions{RequestsPerSecond: 1, Burst: 2},
+	})
+	require.NoError(t, err)
+
+	sendFrom := func(remoteAddr, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = remoteAddr
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Capture the /v1/ 429 shape from an isolated client IP.
+	require.Equal(t, http.StatusOK, sendFrom("198.51.100.1:1000", "/v1/contracts", testToken).Code)
+	require.Equal(t, http.StatusOK, sendFrom("198.51.100.1:1000", "/v1/contracts", testToken).Code)
+	v1Limited := sendFrom("198.51.100.1:1000", "/v1/contracts", testToken)
+	require.Equal(t, http.StatusTooManyRequests, v1Limited.Code)
+
+	// Client A guesses bad tokens on /metrics: the first two consume the burst
+	// and reach auth (401), then the third is blocked by rate limiting (429)
+	// before auth runs.
+	const clientA = "192.0.2.10:4100"
+	for i := range 2 {
+		rec := sendFrom(clientA, "/metrics", "wrong-token-guess")
+		require.Equal(t, http.StatusUnauthorized, rec.Code, "attempt %d within burst should reach auth", i+1)
+	}
+	badLimited := sendFrom(clientA, "/metrics", "wrong-token-guess")
+	require.Equal(t, http.StatusTooManyRequests, badLimited.Code)
+	assert.Equal(t, v1Limited.Header().Get("Retry-After"), badLimited.Header().Get("Retry-After"))
+	assert.Equal(t, v1Limited.Header().Get("Content-Type"), badLimited.Header().Get("Content-Type"))
+	assert.JSONEq(t, v1Limited.Body.String(), badLimited.Body.String())
+
+	// /metrics shares the client's bucket with /v1/, so Client A is also
+	// limited on /v1/ even with a valid token.
+	v1AfterMetrics := sendFrom(clientA, "/v1/contracts", testToken)
+	assert.Equal(t, http.StatusTooManyRequests, v1AfterMetrics.Code)
+
+	// Probes stay reachable for Client A without auth even while throttled.
+	assert.Equal(t, http.StatusOK, sendFrom(clientA, "/health", "").Code)
+	assert.Equal(t, http.StatusOK, sendFrom(clientA, "/ready", "").Code)
+
+	// Client B has a separate bucket and can use /metrics with a valid token
+	// up to its burst before being limited.
+	const clientB = "192.0.2.20:5200"
+	for i := range 2 {
+		rec := sendFrom(clientB, "/metrics", testReadOnlyToken)
+		require.Equal(t, http.StatusOK, rec.Code, "client B request %d should succeed", i+1)
+	}
+	validLimited := sendFrom(clientB, "/metrics", testReadOnlyToken)
+	require.Equal(t, http.StatusTooManyRequests, validLimited.Code)
+	assert.Equal(t, v1Limited.Header().Get("Retry-After"), validLimited.Header().Get("Retry-After"))
+	assert.JSONEq(t, v1Limited.Body.String(), validLimited.Body.String())
+}
+
 func TestParseTokens(t *testing.T) {
 	t.Run("legacy token becomes a read-write default", func(t *testing.T) {
 		tokens, err := api.ParseTokens(testToken, "")

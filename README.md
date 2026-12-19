@@ -918,10 +918,13 @@ The API binds to loopback by default. To serve TLS directly, configure both
 `--tls-key`). Configuring only one is an error; TLS uses a minimum version of
 1.2. Serving plaintext on a non-loopback address logs a warning.
 
-Requests to `/v1` are limited per client to 10 requests per second with a burst
-of 20 by default. Set `SOROFORGE_API_RATE_LIMIT=0` to disable the limit, or
-adjust `SOROFORGE_API_RATE_BURST`; rejected requests receive `429` and
-`Retry-After`. The client IP comes from the connection by default.
+Requests to authenticated routes (`/v1` and `/metrics`) are limited per client
+to 10 requests per second with a burst of 20 by default, enforced ahead of
+authentication so failed token attempts also count toward the limit. Public
+probes (`/health`, `/ready`, `/openapi.json`) are not rate-limited. Set
+`SOROFORGE_API_RATE_LIMIT=0` to disable the limit, or adjust
+`SOROFORGE_API_RATE_BURST`; rejected requests receive `429` and `Retry-After`.
+The client IP comes from the connection by default.
 `SOROFORGE_API_TRUST_PROXY=true` opts into the first `X-Forwarded-For` address
 and must only be used when a trusted reverse proxy is the sole entry point.
 

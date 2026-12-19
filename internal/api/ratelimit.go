@@ -19,9 +19,9 @@ import (
 const defaultRateBurst = 20
 
 // Rate limiting exists because a bearer token bounds *who* may call the API,
-// not *how often*. Every /v1 call can trigger RPC traffic and some deploy
-// contracts, so a leaked token or a runaway CI loop could otherwise hammer the
-// network (and the signing key) without bound.
+// not *how often*. Authenticated calls can trigger RPC traffic, deploy
+// contracts, or allow token guessing, so a leaked token, runaway CI loop, or
+// brute-force client could otherwise hammer the server without bound.
 const (
 	// limiterTTL is how long an idle client's token bucket is remembered.
 	// Past it, the client starts fresh; the map stays small either way.
@@ -33,7 +33,8 @@ const (
 	limiterSweepInterval = time.Minute
 )
 
-// RateLimitOptions configures the per-client limit applied to /v1.
+// RateLimitOptions configures the per-client limit applied to authenticated
+// routes (/v1 and /metrics).
 //
 // The zero value disables limiting, so callers of NewRouter that never opted
 // in keep their previous behaviour. soroforge serve always sets a limit from
@@ -57,9 +58,9 @@ type RateLimitOptions struct {
 
 // RateLimit returns middleware that bounds how often one client may call.
 //
-// It is mounted on /v1 only. /health is a liveness probe and must stay
-// answerable even while a client is over its limit, or an overloaded caller
-// would look like a dead server.
+// It is mounted ahead of authentication on all authenticated routes (/v1 and
+// /metrics). Public probes (/health, /ready, /openapi.json) stay unthrottled so
+// an overloaded caller never makes the server look dead.
 func RateLimit(opts RateLimitOptions) func(http.Handler) http.Handler {
 	if opts.RequestsPerSecond <= 0 {
 		return func(next http.Handler) http.Handler { return next }
