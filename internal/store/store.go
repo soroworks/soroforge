@@ -144,7 +144,10 @@ type Deployment struct {
 	// FnName is the function invoked on the contract, when action is ActionInvoke.
 	FnName string `json:"fn_name,omitempty"`
 
-	// FnArgs is the string representation of invocation arguments, when action is ActionInvoke.
+	// FnArgs holds the invocation arguments, when action is ActionInvoke, as a
+	// JSON array of strings such as ["u32:10","string:hello world"], so that
+	// arguments containing spaces keep their boundaries. Records written before
+	// this encoding hold the arguments joined by single spaces.
 	FnArgs string `json:"fn_args,omitempty"`
 
 	CreatedAt time.Time `json:"created_at"`
