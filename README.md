@@ -1018,10 +1018,12 @@ curl -X POST 'http://localhost:8080/v1/deploy?async=true' \
 `failed`. On success, `result` is the identical body the synchronous endpoint
 returns; on failure, `error` carries the message instead.
 
-Jobs run one at a time **per alias**, across both deploy and upgrade, so two
-operations on one contract cannot race each other. A second job for the same
-alias stays `queued` until the first finishes. Jobs for different aliases run
-concurrently. Synchronous requests are unchanged and are not queued.
+Operations on a contract (`deploy`, `upgrade`, and `track`) run one at a time
+**per alias**, across both synchronous and asynchronous requests, so two
+operations on one contract cannot race each other. A second async job for the
+same alias stays `queued` until the in-flight operation finishes, and a
+concurrent synchronous request waits until the alias is free (honouring request
+cancellation and timeouts). Operations on different aliases run concurrently.
 
 Job state is **in memory**: a job survives the request that created it, but not
 a SoroForge restart. Finished jobs are kept for 10 minutes, then `404`. What
