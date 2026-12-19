@@ -76,19 +76,23 @@ test-live:
 	SOROFORGE_LIVE=1 go test ./internal/stellar/ -run Live -v -count=1
 
 .PHONY: test-e2e
-test-e2e: ## Run the deploy/upgrade end-to-end test against a local quickstart network (see internal/e2e/README.md)
+## Run the deploy/upgrade end-to-end test against a local quickstart network (see internal/e2e/README.md)
+test-e2e:
 	go test -tags e2e ./internal/e2e/ -count=1 -v
 
 .PHONY: fmt
-fmt: ## Format the code
+## Format the code
+fmt:
 	gofmt -w .
 
 .PHONY: vet
-vet: ## Run go vet
+## Run go vet
+vet:
 	go vet ./...
 
 .PHONY: lint
-lint: ## Run golangci-lint at the version CI pins (.golangci.yml)
+## Run golangci-lint at the version CI pins (.golangci.yml)
+lint:
 	$(GOLANGCI_LINT) run ./...
 
 .PHONY: check

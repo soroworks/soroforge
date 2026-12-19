@@ -545,6 +545,8 @@ type stagedError struct {
 }
 
 func (e *stagedError) Error() string { return e.err.Error() }
+
+// Unwrap returns the underlying error so errors.Is and errors.As can inspect it.
 func (e *stagedError) Unwrap() error { return e.err }
 
 // staged wraps err with the stage it happened at. It passes nil through, so

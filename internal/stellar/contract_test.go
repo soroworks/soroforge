@@ -76,6 +76,99 @@ func TestContractIDFromSimulationRejectsUnusableResults(t *testing.T) {
 	}
 }
 
+func TestContractIDFromSimulationEdgeCases(t *testing.T) {
+	contractID := testContractID(t)
+	addr, err := ContractAddress(contractID)
+	require.NoError(t, err)
+
+	encoded, err := xdr.MarshalBase64(xdr.ScVal{
+		Type:    xdr.ScValTypeScvAddress,
+		Address: &addr,
+	})
+	require.NoError(t, err)
+
+	tests := map[string]struct {
+		sim     SimulateResult
+		wantID  string
+		wantErr string
+	}{
+		"multiple results uses first result": {
+			sim: SimulateResult{
+				Results: []HostFunctionResult{
+					{ReturnValueXDR: encoded},
+					{ReturnValueXDR: "ignored"},
+				},
+			},
+			wantID: contractID,
+		},
+		"whitespace-only return value": {
+			sim: SimulateResult{
+				Results: []HostFunctionResult{{ReturnValueXDR: "   "}},
+			},
+			wantErr: "decode",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := ContractIDFromSimulation(tc.sim)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, got)
+		})
+	}
+}
+
+func TestContractIDFromScValEdgeCases(t *testing.T) {
+	contractID := testContractID(t)
+	addr, err := ContractAddress(contractID)
+	require.NoError(t, err)
+
+	tests := map[string]struct {
+		val     xdr.ScVal
+		wantID  string
+		wantErr string
+	}{
+		"valid contract address": {
+			val:    xdr.ScVal{Type: xdr.ScValTypeScvAddress, Address: &addr},
+			wantID: contractID,
+		},
+		"nil address pointer": {
+			val:     xdr.ScVal{Type: xdr.ScValTypeScvAddress, Address: nil},
+			wantErr: "expected a contract address",
+		},
+		"nil contract id pointer": {
+			val: xdr.ScVal{
+				Type: xdr.ScValTypeScvAddress,
+				Address: &xdr.ScAddress{
+					Type:       xdr.ScAddressTypeScAddressTypeContract,
+					ContractId: nil,
+				},
+			},
+			wantErr: "account address",
+		},
+		"non-address scval": {
+			val:     xdr.ScVal{Type: xdr.ScValTypeScvU32, U32: ptr(xdr.Uint32(42))},
+			wantErr: "expected a contract address",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := ContractIDFromScVal(tc.val)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, got)
+		})
+	}
+}
+
 func TestOnChainWasmHashReadsInstanceExecutable(t *testing.T) {
 	// This read is the authority in drift detection: it reports what the
 	// contract is genuinely running, independent of SoroForge's database.

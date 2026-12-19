@@ -330,6 +330,26 @@ Add a numbered pair in `internal/store/migrations/`
 binary, so nothing else needs wiring. Write a real `down` — reversibility is
 tested.
 
+**Example: adding a column migration**
+
+```bash
+# 1. Add both dialects with the next version number.
+ls internal/store/migrations/postgres/0000* | tail -1
+touch internal/store/migrations/postgres/000011_deployment_note.up.sql
+touch internal/store/migrations/postgres/000011_deployment_note.down.sql
+touch internal/store/migrations/sqlite/000011_deployment_note.up.sql
+touch internal/store/migrations/sqlite/000011_deployment_note.down.sql
+
+# 2. Write the matching up and down SQL.
+#    postgres/000011_deployment_note.up.sql:
+#      ALTER TABLE deployments ADD COLUMN note text NOT NULL DEFAULT '';
+#    postgres/000011_deployment_note.down.sql:
+#      ALTER TABLE deployments DROP COLUMN note;
+
+# 3. Run the tests.
+go test ./internal/store/...
+```
+
 **Example: adding a new `status` command**
 
 ```bash
@@ -354,6 +374,10 @@ These are not oversights. Please open an issue to discuss before building one:
 The interfaces above exist so these can be built *on* SoroForge rather than in
 it.
 
+For example, a request for a web UI is answered by pointing at the HTTP API and
+suggesting a separate dashboard project, not by adding HTML templates to
+`internal/api`.
+
 ## Testing expectations
 
 - `go test ./...` must never require a network or a database. Anything that
@@ -365,6 +389,14 @@ it.
   database.
 - Error messages are part of the interface. If an error tells a user how to fix
   their problem, assert on that.
+
+For example, a dry-run test uses `stellar.NewMockClient()` and asserts
+`len(client.Sent) == 0`; a Postgres test skips unless `TEST_DATABASE_URL` is set:
+
+```bash
+go test ./internal/deploy -run TestDryRunSubmitsNothing
+go test ./internal/store -run TestPostgres   # skips without TEST_DATABASE_URL
+```
 
 ## Style
 
@@ -389,6 +421,14 @@ make test        # catches compile-level breaks
 make test-live   # catches response-shape changes the mocks cannot
 ```
 
+For example, after bumping the SDK version in `go.mod`:
+
+```bash
+go mod tidy
+make test
+make test-live
+```
+
 Then update the version table in the README. The mocks will happily keep passing
 against an API that no longer exists — that's exactly what the live tests are
 for.
@@ -399,6 +439,24 @@ Keep them focused, explain the "why" in the description, and make sure
 `make check` passes. If you're changing deploy or upgrade behaviour, say how you
 verified it — a testnet dry run counts.
 
+For example:
+
+```text
+Closes #123
+
+Adds a `--dry-run` flag to `soroforge upgrade` so CI can preview an upgrade
+without submitting a transaction.
+
+Tested with `make check` and a testnet dry run.
+```
+
 ## License
 
 Contributions are licensed under [Apache-2.0](LICENSE).
+
+For example, a new Go source file starts with the license header:
+
+```go
+// Copyright 2026 SoroForge contributors
+// SPDX-License-Identifier: Apache-2.0
+```

@@ -98,6 +98,12 @@ func TestParseCORSOrigins(t *testing.T) {
 		assert.ErrorContains(t, err, `must not contain "*"`)
 	})
 
+	t.Run("whitespace-only and commas yield no origins", func(t *testing.T) {
+		origins, err := ParseCORSOrigins(" , , ")
+		require.NoError(t, err)
+		assert.Empty(t, origins)
+	})
+
 	t.Run("malformed entries are rejected", func(t *testing.T) {
 		tests := map[string]string{
 			"no scheme":       "dash.example.com",
@@ -107,6 +113,8 @@ func TestParseCORSOrigins(t *testing.T) {
 			"trailing slash":  "https://dash.example.com/",
 			"has a path":      "https://dash.example.com/app",
 			"has a query":     "https://dash.example.com?x=1",
+			"has a fragment":  "https://dash.example.com#frag",
+			"invalid port":    "https://dash.example.com:abc",
 		}
 
 		for name, raw := range tests {

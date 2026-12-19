@@ -674,6 +674,44 @@ func TestParseTokens(t *testing.T) {
 		assert.ErrorContains(t, err, "read")
 		assert.ErrorContains(t, err, "write")
 	})
+
+	t.Run("edge cases", func(t *testing.T) {
+		cases := map[string]struct {
+			legacy  string
+			scoped  string
+			wantLen int
+			wantErr string
+		}{
+			"empty inputs return no tokens": {
+				legacy:  "",
+				scoped:  "",
+				wantLen: 0,
+			},
+			"blank comma entries are skipped": {
+				legacy:  "",
+				scoped:  " , dashboard:read:" + testReadOnlyToken + " , ",
+				wantLen: 1,
+			},
+			"missing name is rejected": {
+				legacy:  "",
+				scoped:  ":read:" + testReadOnlyToken,
+				wantErr: "SOROFORGE_API_TOKENS",
+			},
+		}
+
+		for name, tc := range cases {
+			t.Run(name, func(t *testing.T) {
+				tokens, err := api.ParseTokens(tc.legacy, tc.scoped)
+				if tc.wantErr != "" {
+					require.Error(t, err)
+					assert.ErrorContains(t, err, tc.wantErr)
+					return
+				}
+				require.NoError(t, err)
+				assert.Len(t, tokens, tc.wantLen)
+			})
+		}
+	})
 }
 
 func TestTokenStringRedactsSecret(t *testing.T) {

@@ -69,6 +69,7 @@ func (a Action) Valid() bool {
 		a == ActionInvoke || a == ActionTrack || a == ActionExtend || a == ActionRestore
 }
 
+// String returns the action name.
 func (a Action) String() string { return string(a) }
 
 // Contract is the current tracked state of one contract on one network.
@@ -170,6 +171,7 @@ func (st AttemptStage) Valid() bool {
 	return st == AttemptSimulate || st == AttemptSubmit || st == AttemptConfirm
 }
 
+// String returns the attempt stage name.
 func (st AttemptStage) String() string { return string(st) }
 
 // Attempt is one failed deploy or upgrade — deliberately not a Deployment.
