@@ -568,7 +568,7 @@ soroforge deploy --network testnet --contract counter
 | `SOROFORGE_TLS_CERT` / `SOROFORGE_TLS_KEY` | PEM certificate and matching private-key paths; must be set together. |
 | `SOROFORGE_API_RATE_LIMIT` | Sustained per-client API rate (default `10` requests/second; `0` disables). |
 | `SOROFORGE_API_RATE_BURST` | Per-client burst (default `20`). |
-| `SOROFORGE_API_TRUST_PROXY` | Set to `true` to use `X-Forwarded-For` for client IPs; only for a trusted proxy. |
+| `SOROFORGE_API_TRUST_PROXY` | Set to `true` to use the right-most valid `X-Forwarded-For` IP for client rate limiting; only for a single trusted reverse proxy. |
 | `SOROFORGE_LOG_FORMAT` | `text` (default) or `json`; same as `--log-format`. |
 | `SOROFORGE_CONFIG` | Config file path (default `./soroforge.yaml`). |
 | `TEST_DATABASE_URL` | Enables Postgres integration tests. |
@@ -922,8 +922,12 @@ Requests to `/v1` are limited per client to 10 requests per second with a burst
 of 20 by default. Set `SOROFORGE_API_RATE_LIMIT=0` to disable the limit, or
 adjust `SOROFORGE_API_RATE_BURST`; rejected requests receive `429` and
 `Retry-After`. The client IP comes from the connection by default.
-`SOROFORGE_API_TRUST_PROXY=true` opts into the first `X-Forwarded-For` address
-and must only be used when a trusted reverse proxy is the sole entry point.
+`SOROFORGE_API_TRUST_PROXY=true` opts into using the right-most valid
+`X-Forwarded-For` IP (falling back to the connection's remote address if
+missing or invalid) and must only be used when a single trusted reverse proxy
+appending the header is the sole entry point. Deployments behind multiple
+proxies need further configuration (such as a trusted hop count or proxy CIDR
+list) in a follow-up.
 
 Prometheus metrics are off by default. Start the server with
 `soroforge serve --metrics` or set `SOROFORGE_API_METRICS=true` to expose
