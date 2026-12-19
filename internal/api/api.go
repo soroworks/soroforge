@@ -290,8 +290,9 @@ func NewRouter(opts Options) (http.Handler, error) {
 // name is enough to answer "who deployed this" without the value appearing
 // anywhere.
 //
-// Requests to /health are logged at debug level so that a liveness probe
-// polling every second cannot bury real traffic.
+// Requests to /health, and successful requests to /ready, are logged at debug
+// level so that probes polling every few seconds cannot bury real traffic. A
+// failed readiness check stays at info: it is the line an operator looks for.
 func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -321,11 +322,24 @@ func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
 			}
 
 			level := slog.LevelInfo
-			if pattern == "/health" {
+			if isProbe(pattern, status) {
 				level = slog.LevelDebug
 			}
 			log.LogAttrs(r.Context(), level, "http request", attrs...)
 		})
+	}
+}
+
+// isProbe reports whether a request is routine probe traffic: any liveness
+// check, or a readiness check that succeeded.
+func isProbe(pattern string, status int) bool {
+	switch pattern {
+	case "/health":
+		return true
+	case "/ready":
+		return status < http.StatusBadRequest
+	default:
+		return false
 	}
 }
 

@@ -280,8 +280,10 @@ type Store interface {
 	// confirmed history entry, so status and drift logic are unaffected.
 	RecordAttempt(ctx context.Context, a Attempt) (Attempt, error)
 
-	// Attempts returns a contract's failed attempts, newest first.
-	Attempts(ctx context.Context, network, alias string) ([]Attempt, error)
+	// Attempts returns a contract's failed attempts, newest first. A positive
+	// limit returns at most that many, applied in the query so the newest N
+	// can be read without loading the rest; zero or less returns all.
+	Attempts(ctx context.Context, network, alias string, limit int) ([]Attempt, error)
 
 	// CountAttemptsBefore returns the number of failed attempts older than before.
 	CountAttemptsBefore(ctx context.Context, before time.Time) (int, error)

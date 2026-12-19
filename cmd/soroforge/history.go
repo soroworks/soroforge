@@ -98,7 +98,14 @@ The subcommands move the whole history between databases:
 			}
 
 			if failures {
-				attempts, err := a.service.Failures(cmd.Context(), network, alias)
+				// Without --since the limit goes into the store query, so
+				// the newest N are read without loading the whole table.
+				// With --since the filter runs here, so read everything.
+				queryLimit := 0
+				if sinceTime.IsZero() {
+					queryLimit = limit
+				}
+				attempts, err := a.service.Failures(cmd.Context(), network, alias, queryLimit)
 				if err != nil {
 					return err
 				}
