@@ -112,3 +112,55 @@ func TestDefaultClientFactoryRejectsInvalidRPCURLs(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultClientFactoryEdgeCases(t *testing.T) {
+	tests := []struct {
+		name       string
+		network    string
+		cfg        config.Network
+		wantErr    bool
+		wantPhrase string
+	}{
+		{
+			name:    "empty network name with valid config",
+			network: "",
+			cfg: config.Network{
+				RPCURL:     "https://soroban-testnet.stellar.org",
+				Passphrase: testnetPassphrase,
+			},
+			wantPhrase: testnetPassphrase,
+		},
+		{
+			name:    "empty passphrase with valid RPC URL",
+			network: "custom",
+			cfg: config.Network{
+				RPCURL:     "https://soroban-testnet.stellar.org",
+				Passphrase: "",
+			},
+			wantErr: true,
+		},
+		{
+			name:    "whitespace-only RPC URL",
+			network: "testnet",
+			cfg: config.Network{
+				RPCURL:     "   ",
+				Passphrase: testnetPassphrase,
+			},
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client, err := deploy.DefaultClientFactory(tc.network, tc.cfg)
+			if tc.wantErr {
+				require.Error(t, err)
+				assert.Nil(t, client)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, client)
+			assert.Equal(t, tc.wantPhrase, client.NetworkPassphrase())
+		})
+	}
+}

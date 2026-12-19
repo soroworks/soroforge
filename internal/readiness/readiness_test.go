@@ -276,6 +276,24 @@ func ExampleRPCName() {
 	// rpc:mainnet
 }
 
+func TestRPCNameEdgeCases(t *testing.T) {
+	tests := []struct {
+		name    string
+		network string
+		want    string
+	}{
+		{name: "empty network", network: "", want: "rpc:"},
+		{name: "whitespace network", network: " ", want: "rpc: "},
+		{name: "network with colon and hyphen", network: "future-net:1", want: "rpc:future-net:1"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, RPCName(tc.network))
+		})
+	}
+}
+
 func dependenciesByName(status Status) map[string]Dependency {
 	out := make(map[string]Dependency, len(status.Dependencies))
 	for _, dep := range status.Dependencies {
