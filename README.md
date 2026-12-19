@@ -880,6 +880,15 @@ soroforge serve
 Every `/v1` endpoint requires `Authorization: Bearer <token>`. The server
 **refuses to start without a token** — see the security notes.
 
+For a first call, ask the server for the RPC health of every configured network:
+
+```bash
+curl -s http://localhost:8080/v1/networks \
+  -H "Authorization: Bearer $SOROFORGE_API_TOKEN"
+```
+
+The body is `{"networks":[...],"all_ok":true}`; a missing or wrong token returns `401`.
+
 ### Scoped tokens
 
 `SOROFORGE_API_TOKEN` is a read-write token, so existing single-token setups
