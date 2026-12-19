@@ -118,3 +118,39 @@ func TestFundKeepsExistingQueryParameters(t *testing.T) {
 	assert.Contains(t, query, "network=testnet")
 	assert.Contains(t, query, "addr="+testAddress)
 }
+
+func TestNewEdgeCases(t *testing.T) {
+	customClient := &http.Client{Timeout: 5}
+	zeroTimeoutClient := &http.Client{}
+
+	tests := []struct {
+		name        string
+		httpClient  *http.Client
+		wantTimeout any
+	}{
+		{
+			name:        "nil client uses DefaultTimeout",
+			httpClient:  nil,
+			wantTimeout: friendbot.DefaultTimeout,
+		},
+		{
+			name:        "custom client is preserved",
+			httpClient:  customClient,
+			wantTimeout: customClient.Timeout,
+		},
+		{
+			name:        "zero-timeout client is preserved",
+			httpClient:  zeroTimeoutClient,
+			wantTimeout: zeroTimeoutClient.Timeout,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := friendbot.New(tc.httpClient)
+			require.NotNil(t, c)
+			require.NotNil(t, c.HTTP)
+			assert.Equal(t, tc.wantTimeout, c.HTTP.Timeout)
+		})
+	}
+}
