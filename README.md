@@ -611,7 +611,8 @@ soroforge status --network testnet
 
 Global flags: `--config/-c`, `--network/-n`, `--log-level`, `--log-format`,
 `--json`. Output goes to stdout and logs to stderr, so `--json` output stays
-pipeable.
+pipeable. When a contract has a `build_command`, both output streams from
+that command go to stderr, even if the build fails.
 
 `--log-format text|json` (default `text`, or `$SOROFORGE_LOG_FORMAT`) selects
 the slog handler. JSON mode writes one JSON object per line, for CI and log
