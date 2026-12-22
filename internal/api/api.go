@@ -103,9 +103,9 @@ type Options struct {
 	// Readiness checks dependencies for GET /ready. Required.
 	Readiness Readiness
 
-	// RateLimit bounds how often one client may call /v1. The zero value
-	// disables limiting; soroforge serve sets it from configuration, where
-	// the documented defaults live.
+	// RateLimit bounds how often one client may call authenticated routes
+	// (/v1 and /metrics). The zero value disables limiting; soroforge serve
+	// sets it from configuration, where the documented defaults live.
 	RateLimit RateLimitOptions
 
 	// CORSOrigins, when non-empty, allows exactly these browser origins to
@@ -249,13 +249,26 @@ func NewRouter(opts Options) (http.Handler, error) {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(requestTimeout))
 
-	for _, rt := range h.routes() {
-		if strings.HasPrefix(rt.pattern, "/v1/") {
-			r.With(rateLimit, auth.authorize(rt.scope, rt.pattern)).
+	// Mount the rate limiter once ahead of authentication across all
+	// authenticated routes (/v1 and /metrics) so unauthenticated token guesses
+	// consume the client's budget. Public routes (/health, /ready, /openapi.json)
+	// stay unthrottled.
+	r.Group(func(authed chi.Router) {
+		authed.Use(rateLimit)
+		for _, rt := range h.routes() {
+			if rt.scope == ScopePublic {
+				continue
+			}
+			authed.With(auth.authorize(rt.scope, rt.pattern)).
 				Method(rt.method, rt.pattern, rt.handler)
+		}
+	})
+	for _, rt := range h.routes() {
+		if rt.scope != ScopePublic {
 			continue
 		}
-		r.With(auth.authorize(rt.scope, rt.pattern)).Method(rt.method, rt.pattern, rt.handler)
+		r.With(auth.authorize(rt.scope, rt.pattern)).
+			Method(rt.method, rt.pattern, rt.handler)
 	}
 
 	var handler http.Handler = r

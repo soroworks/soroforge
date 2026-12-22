@@ -82,6 +82,12 @@ func (h *handlers) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := h.acquireAlias(w, r, "deploy", req.Alias, req.Network)
+	if !ok {
+		return
+	}
+	defer release()
+
 	result, err := run(r.Context())
 	if err != nil {
 		h.log.Error("deploy failed", "alias", req.Alias, "network", req.Network, "error", err)
@@ -137,6 +143,12 @@ func (h *handlers) upgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := h.acquireAlias(w, r, "upgrade", req.Alias, req.Network)
+	if !ok {
+		return
+	}
+	defer release()
+
 	result, err := run(r.Context())
 	if err != nil {
 		h.log.Error("upgrade failed", "alias", req.Alias, "network", req.Network, "error", err)
@@ -183,6 +195,12 @@ func (h *handlers) track(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	release, ok := h.acquireAlias(w, r, "track", req.Alias, req.Network)
+	if !ok {
+		return
+	}
+	defer release()
+
 	result, err := h.svc.Track(r.Context(), req)
 	if err != nil {
 		h.log.Error("track failed", "alias", req.Alias, "network", req.Network, "error", err)
@@ -190,6 +208,20 @@ func (h *handlers) track(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, result)
+}
+
+// acquireAlias acquires the per-alias lock for a synchronous operation,
+// honouring request cancellation while waiting. Async jobs acquire the same
+// lock inside jobManager.run, so callers must only invoke this on the
+// synchronous path.
+func (h *handlers) acquireAlias(w http.ResponseWriter, r *http.Request, op, alias, network string) (func(), bool) {
+	release, err := h.jobs.aliases.acquireContext(r.Context(), alias)
+	if err != nil {
+		h.log.Error(op+" failed", "alias", alias, "network", network, "error", err)
+		writeError(w, statusForError(err), err.Error())
+		return nil, false
+	}
+	return release, true
 }
 
 // asyncRequested reports whether the caller asked for a background job via
