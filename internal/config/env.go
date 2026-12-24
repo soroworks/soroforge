@@ -611,6 +611,7 @@ func (e Env) Redacted() map[string]string {
 		EnvAPIRateLimit:          orDefault(e.APIRateLimit, "(default)"),
 		EnvAPIRateBurst:          orDefault(e.APIRateBurst, "(default)"),
 		EnvAPITrustProxy:         orDefault(e.APITrustProxy, "false"),
+		EnvAPIMetrics:            e.APIMetrics,
 		EnvTLSCert:               e.TLSCert, // a path is not itself a secret
 		EnvTLSKey:                e.TLSKey,
 	}
