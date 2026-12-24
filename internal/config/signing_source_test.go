@@ -38,10 +38,9 @@ func TestSigningSource(t *testing.T) {
 			want: "",
 		},
 		{
-			// A remote signer command is not a key source this label covers.
 			name: "only a signer command",
 			env:  Env{SignerCommand: "vault-sign --key deployer"},
-			want: "",
+			want: "signer-command",
 		},
 	}
 	for _, tc := range tests {

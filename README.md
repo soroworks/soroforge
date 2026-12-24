@@ -1277,6 +1277,9 @@ export SOROFORGE_SIGNER_COMMAND=/usr/local/bin/my-hsm-signer
 export SOROFORGE_SIGNER_PUBLIC_KEY=GABC...
 ```
 
+`soroforge whoami` reports this source as `signer-command` without exposing the
+configured command or its arguments.
+
 For example, once both variables are set, deploy as usual and SoroForge calls
 the signer automatically:
 

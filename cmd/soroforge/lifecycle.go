@@ -190,10 +190,10 @@ func newWhoAmICmd() *cobra.Command {
 		Long: `Show which account SoroForge signs as, and where its key comes from.
 
 Prints the deployer's public address, whether the key came from the
-environment or a keystore file (never the key itself), the target network, and
-the account's XLM balance and sequence number. An account with no ledger entry
-has never been funded on the network, and the command says so — along with the
-Friendbot hint for networks that have one.
+environment, a keystore file, or an external signer command (never the key
+itself), the target network, and the account's XLM balance and sequence number.
+An account with no ledger entry has never been funded on the network, and the
+command says so — along with the Friendbot hint for networks that have one.
 
 This is the first command to run in a new environment: a deploy failing with
 "account not found" is otherwise indistinguishable from a network or
