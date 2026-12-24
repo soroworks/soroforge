@@ -48,12 +48,15 @@ Endpoints:
   GET  /metrics  Prometheus metrics (read token; opt in with --metrics)
   POST /v1/deploy            (?async=true for a job)
   POST /v1/upgrade           (?async=true for a job)
+  POST /v1/track
   GET  /v1/jobs/{id}
+  GET  /v1/deployments/{id}
   GET  /v1/networks
   GET  /v1/contracts?network=<name>
   GET  /v1/contracts/{network}/{alias}/history
   GET  /v1/contracts/{network}/{alias}/status
-  GET  /v1/contracts/{network}/status`,
+  GET  /v1/contracts/{network}/status
+  GET  /openapi.json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			a, err := newApp(cmd.Context(), appOptions{})
