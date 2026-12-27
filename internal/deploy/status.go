@@ -35,6 +35,10 @@ const (
 	// has expired, so it cannot be called until it is restored. The bytecode
 	// is unchanged; `soroforge restore` brings it back.
 	StateArchived State = "archived"
+
+	// StateError means the contract could not be checked against the ledger
+	// (for example, an RPC error). Detail holds the failure message.
+	StateError State = "error"
 )
 
 // StatusRequest asks for a drift check.
@@ -246,17 +250,28 @@ func (s *Service) StatusAll(ctx context.Context, networkName string) (*NetworkSt
 	}
 
 	sort.Slice(tracked, func(i, j int) bool { return tracked[i].Alias < tracked[j].Alias })
+	var errs []error
 	for _, c := range tracked {
 		status, err := checkTracked(ctx, client, c)
 		if err != nil {
-			return nil, fmt.Errorf("checking %s: %w", c.Alias, err)
+			result.Contracts = append(result.Contracts, StatusResult{
+				Alias:            c.Alias,
+				Network:          c.Network,
+				ContractID:       c.ContractID,
+				ExpectedWasmHash: c.CurrentWasmHash,
+				State:            StateError,
+				Detail:           err.Error(),
+			})
+			result.InSync = false
+			errs = append(errs, fmt.Errorf("checking %s: %w", c.Alias, err))
+			continue
 		}
 		result.Contracts = append(result.Contracts, *status)
 		if !status.InSync() {
 			result.InSync = false
 		}
 	}
-	return result, nil
+	return result, errors.Join(errs...)
 }
 
 // checkTracked compares one tracked contract against the ledger.
@@ -365,9 +380,18 @@ func (s *Service) History(ctx context.Context, network, alias string) ([]store.D
 	return history, nil
 }
 
-// GetDeployment returns one deployment record by its ID.
+// GetDeployment returns one deployment record by its ID, populating explorer
+// URLs from the deployment's configured network when present.
 func (s *Service) GetDeployment(ctx context.Context, id int64) (store.Deployment, error) {
-	return s.store.GetDeployment(ctx, id)
+	deployment, err := s.store.GetDeployment(ctx, id)
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	if _, n, err := s.cfg.Network(deployment.Network); err == nil {
+		deployment.ContractURL = n.ContractExplorerURL(deployment.ContractID)
+		deployment.TxURL = n.TransactionExplorerURL(deployment.TxHash)
+	}
+	return deployment, nil
 }
 
 // Failures returns a contract's failed deploy and upgrade attempts, newest

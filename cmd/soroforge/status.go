@@ -42,12 +42,14 @@ The non-zero exit on drift makes this usable as a CI gate.`,
 			defer a.Close()
 
 			if all {
-				result, err := a.service.StatusAll(cmd.Context(), flags.network)
-				if err != nil {
-					return err
+				result, runErr := a.service.StatusAll(cmd.Context(), flags.network)
+				if result != nil {
+					if err := printNetworkStatus(cmd.OutOrStdout(), result); err != nil {
+						return err
+					}
 				}
-				if err := printNetworkStatus(cmd.OutOrStdout(), result); err != nil {
-					return err
+				if runErr != nil {
+					return runErr
 				}
 				if !result.InSync {
 					cmd.SilenceErrors = true

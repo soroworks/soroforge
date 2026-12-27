@@ -112,7 +112,7 @@ func (s *Service) Track(ctx context.Context, req TrackRequest) (*TrackResult, er
 		ContractURL: r.Network.ContractExplorerURL(req.ContractID),
 		WasmHash:    wasmHashHex,
 		Deployer:    signer.Address(),
-		DryRun:      false,
+		DryRun:      req.DryRun,
 	}
 
 	if req.DryRun {

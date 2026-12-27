@@ -301,6 +301,7 @@ func printUploadResult(w io.Writer, r *deploy.UploadResult) error {
 			r.Alias, r.Network)
 		fmt.Fprintf(w, "  WASM hash     %s\n", r.WasmHash)
 		fmt.Fprintf(w, "  Deployer      %s\n", r.Deployer)
+		printWarnings(w, r.Warnings)
 		return nil
 	}
 
@@ -331,6 +332,7 @@ func printUploadResult(w io.Writer, r *deploy.UploadResult) error {
 		fmt.Fprintf(w, "\nRe-run without --dry-run to submit.\n")
 	}
 
+	printWarnings(w, r.Warnings)
 	return nil
 }
 

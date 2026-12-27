@@ -196,3 +196,39 @@ func TestDeployAllRejectsUnknownNetwork(t *testing.T) {
 	_, err := h.svc.DeployAll(context.Background(), deploy.DeployAllRequest{Network: "staging"})
 	assert.ErrorContains(t, err, "unknown network")
 }
+
+func TestDeployAllForwardsGitCommitAndExtendTTL(t *testing.T) {
+	h := newHarness(t, harnessOptions{configBody: multiContractConfig})
+	applySentState(t, h)
+	require.NoError(t, h.client.SetMaxEntryTTL(1_000_000))
+	ctx := context.Background()
+
+	results, err := h.svc.DeployAll(ctx, deploy.DeployAllRequest{
+		GitCommit: "deadbeef1234",
+		ExtendTTL: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, results, 3)
+
+	for _, r := range results {
+		require.Equal(t, deploy.DeployAllDeployed, r.Status)
+		require.NotNil(t, r.Result)
+		require.NotNil(t, r.Result.Deployment)
+		assert.Equal(t, "deadbeef1234", r.Result.Deployment.GitCommit)
+		require.NotNil(t, r.Result.Extension, "ExtendTTL must be forwarded to each contract deploy")
+		assert.Empty(t, r.Result.ExtensionError)
+	}
+}
+
+func TestDeployAllForwardsRequireSpec(t *testing.T) {
+	h := newHarness(t, harnessOptions{configBody: multiContractConfig})
+	ctx := context.Background()
+
+	results, err := h.svc.DeployAll(ctx, deploy.DeployAllRequest{
+		RequireSpec: true,
+	})
+	require.Error(t, err)
+	require.Len(t, results, 1)
+	assert.Equal(t, deploy.DeployAllFailed, results[0].Status)
+	assert.Equal(t, 0, h.client.SendCount(), "RequireSpec must fail before submitting any transaction")
+}

@@ -1174,7 +1174,8 @@ manage keys** — that's deliberate, and out of scope.
 **What it never does:** log the seed at any level, write it to the database,
 include it in `--json` output or API responses, or echo it in an error message —
 a malformed seed is still a secret, and errors end up in CI logs.
-`Env.Redacted()` reports every secret as `(set)`/`(unset)`.
+`Env.Redacted()` reports every secret as `(set)`/`(unset)` and includes
+non-secret runtime settings such as `SOROFORGE_API_METRICS`.
 
 **Keystore permissions:** on Unix, a keystore readable by group or others is
 refused before it is read, with an error naming the file, its mode, and the
