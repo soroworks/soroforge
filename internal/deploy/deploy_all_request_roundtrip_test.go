@@ -10,9 +10,12 @@ import (
 
 func TestDeployAllRequestJSONRoundTrip(t *testing.T) {
 	original := deploy.DeployAllRequest{
-		Network: "testnet",
-		Notes:   "automated nightly run",
-		DryRun:  true,
+		Network:     "testnet",
+		Notes:       "automated nightly run",
+		DryRun:      true,
+		GitCommit:   "deadbeef1234",
+		RequireSpec: true,
+		ExtendTTL:   true,
 	}
 
 	data, err := json.Marshal(original)

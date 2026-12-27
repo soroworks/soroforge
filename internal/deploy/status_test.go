@@ -572,3 +572,97 @@ func TestStatusRequestJSONRoundTrip(t *testing.T) {
 		assert.Equal(t, original, decoded)
 	})
 }
+
+func TestStatusAllContinuesAfterContractError(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	ctx := context.Background()
+
+	alphaID := otherContractID(t, 10)
+	zetaID := otherContractID(t, 11)
+	wasm := stellar.WasmHash([]byte("healthy"))
+	require.NoError(t, h.client.SetContractInstance(alphaID, wasm))
+	require.NoError(t, h.client.SetContractInstance(zetaID, wasm))
+
+	_, err := h.store.UpsertContract(ctx, store.Contract{
+		Alias: "alpha", Network: "testnet", ContractID: alphaID, CurrentWasmHash: stellar.HashHex(wasm),
+	})
+	require.NoError(t, err)
+	// Invalid contract ID triggers a check error on the middle contract.
+	_, err = h.store.UpsertContract(ctx, store.Contract{
+		Alias: "broken", Network: "testnet", ContractID: "not-a-valid-contract-id", CurrentWasmHash: stellar.HashHex(wasm),
+	})
+	require.NoError(t, err)
+	_, err = h.store.UpsertContract(ctx, store.Contract{
+		Alias: "zeta", Network: "testnet", ContractID: zetaID, CurrentWasmHash: stellar.HashHex(wasm),
+	})
+	require.NoError(t, err)
+
+	result, err := h.svc.StatusAll(ctx, "testnet")
+	require.Error(t, err, "StatusAll must still return a non-nil error when any contract fails")
+	assert.ErrorContains(t, err, "broken")
+	require.NotNil(t, result, "StatusAll must return collected results even when a contract fails")
+	assert.False(t, result.InSync)
+	require.Len(t, result.Contracts, 3, "every contract must be checked despite the middle failure")
+
+	assert.Equal(t, "alpha", result.Contracts[0].Alias)
+	assert.Equal(t, deploy.StateInSync, result.Contracts[0].State)
+
+	assert.Equal(t, "broken", result.Contracts[1].Alias)
+	assert.Equal(t, deploy.StateError, result.Contracts[1].State)
+	assert.NotEmpty(t, result.Contracts[1].Detail)
+
+	assert.Equal(t, "zeta", result.Contracts[2].Alias)
+	assert.Equal(t, deploy.StateInSync, result.Contracts[2].State)
+}
+
+func TestGetDeploymentPopulatesExplorerURLs(t *testing.T) {
+	const cfgWithExplorer = `
+version: 1
+default_network: testnet
+networks:
+  testnet:
+    rpc_url: https://rpc.example.org
+    passphrase: "Test SDF Network ; September 2015"
+    explorer_url: https://stellar.expert/explorer/testnet
+contracts:
+  counter:
+    wasm: ./counter.wasm
+`
+	h := newHarness(t, harnessOptions{configBody: cfgWithExplorer})
+	ctx := context.Background()
+
+	rec, err := h.store.RecordDeployment(ctx, store.Deployment{
+		Alias:          "counter",
+		Network:        "testnet",
+		ContractID:     h.contractID,
+		WasmHash:       stellar.HashHex(h.wasmHash),
+		Action:         store.ActionDeploy,
+		DeployerPubkey: h.signer.Address(),
+		Actor:          "cli",
+		TxHash:         "abc123tx",
+	})
+	require.NoError(t, err)
+
+	got, err := h.svc.GetDeployment(ctx, rec.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "https://stellar.expert/explorer/testnet/contract/"+h.contractID, got.ContractURL)
+	assert.Equal(t, "https://stellar.expert/explorer/testnet/tx/abc123tx", got.TxURL)
+
+	// A historical record whose network was later removed from config still returns cleanly.
+	oldRec, err := h.store.RecordDeployment(ctx, store.Deployment{
+		Alias:          "counter",
+		Network:        "retired-net",
+		ContractID:     h.contractID,
+		WasmHash:       stellar.HashHex(h.wasmHash),
+		Action:         store.ActionDeploy,
+		DeployerPubkey: h.signer.Address(),
+		Actor:          "cli",
+		TxHash:         "oldtx",
+	})
+	require.NoError(t, err)
+
+	gotOld, err := h.svc.GetDeployment(ctx, oldRec.ID)
+	require.NoError(t, err)
+	assert.Empty(t, gotOld.ContractURL)
+	assert.Empty(t, gotOld.TxURL)
+}

@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"os/exec"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,8 +14,16 @@ import (
 )
 
 func TestRunBuildKeepsStdoutForDeployResult(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("build commands require sh")
+	shellName, _ := buildShellCommand(runtime.GOOS, "")
+	if _, err := exec.LookPath(shellName); err != nil {
+		t.Skipf("build commands require %s", shellName)
+	}
+
+	successCmd := "echo compiling; echo warning >&2"
+	failureCmd := "echo compiling; echo warning >&2; exit 1"
+	if runtime.GOOS == "windows" {
+		successCmd = "echo compiling & echo warning 1>&2"
+		failureCmd = "echo compiling & echo warning 1>&2 & exit /b 1"
 	}
 
 	for _, tc := range []struct {
@@ -22,8 +31,8 @@ func TestRunBuildKeepsStdoutForDeployResult(t *testing.T) {
 		command string
 		wantErr bool
 	}{
-		{"success", "echo compiling; echo warning >&2", false},
-		{"failure", "echo compiling; echo warning >&2; exit 1", true},
+		{"success", successCmd, false},
+		{"failure", failureCmd, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := newDeployCmd()
@@ -34,11 +43,12 @@ func TestRunBuildKeepsStdoutForDeployResult(t *testing.T) {
 
 			err := runBuild(cmd, t.TempDir(), "counter", tc.command)
 			if tc.wantErr {
-				require.ErrorContains(t, err, "build counter")
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "counter")
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Empty(t, stdout.String(), "build logs would corrupt deploy --json")
+			assert.Empty(t, stdout.String(), "build output must stay off stdout")
 			assert.Contains(t, stderr.String(), "compiling")
 			assert.Contains(t, stderr.String(), "warning")
 		})

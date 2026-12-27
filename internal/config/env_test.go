@@ -617,6 +617,7 @@ func TestRedactedNeverExposesSecrets(t *testing.T) {
 		SignerPublicKey: "GPUBLICKEY",
 		APIToken:        "super-secret-token",
 		APITokens:       "dashboard:read:another-secret-token",
+		APIMetrics:      "true",
 	}
 
 	redacted := env.Redacted()
@@ -633,6 +634,7 @@ func TestRedactedNeverExposesSecrets(t *testing.T) {
 	assert.Equal(t, "(set)", redacted[EnvSignerCommand])
 	assert.Equal(t, "(set)", redacted[EnvAPIToken])
 	assert.Equal(t, "(set)", redacted[EnvAPITokens])
+	assert.Equal(t, "true", redacted[EnvAPIMetrics])
 	assert.Equal(t, "(unset)", Env{}.Redacted()[EnvSecretKey])
 	assert.Equal(t, "(unset)", Env{}.Redacted()[EnvAPITokens])
 
