@@ -254,6 +254,17 @@ func newKeyedMutex() *keyedMutex {
 
 // acquire blocks until the key is free and returns a release function.
 func (m *keyedMutex) acquire(key string) func() {
+	release, _ := m.acquireContext(context.Background(), key)
+	return release
+}
+
+// acquireContext blocks until the key is free or ctx ends, returning a release
+// function when acquired or ctx.Err() if canceled while waiting.
+func (m *keyedMutex) acquireContext(ctx context.Context, key string) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	m.mu.Lock()
 	lock, ok := m.locks[key]
 	if !ok {
@@ -263,16 +274,25 @@ func (m *keyedMutex) acquire(key string) func() {
 	lock.waiters++
 	m.mu.Unlock()
 
-	lock.sem <- struct{}{}
+	select {
+	case lock.sem <- struct{}{}:
+		return func() {
+			<-lock.sem
 
-	return func() {
-		<-lock.sem
-
+			m.mu.Lock()
+			lock.waiters--
+			if lock.waiters == 0 {
+				delete(m.locks, key)
+			}
+			m.mu.Unlock()
+		}, nil
+	case <-ctx.Done():
 		m.mu.Lock()
 		lock.waiters--
 		if lock.waiters == 0 {
 			delete(m.locks, key)
 		}
 		m.mu.Unlock()
+		return nil, ctx.Err()
 	}
 }
