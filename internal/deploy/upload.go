@@ -51,6 +51,10 @@ type UploadResult struct {
 	// Deployment is the recorded history entry, absent on a dry run or when
 	// the upload was skipped.
 	Deployment *store.Deployment `json:"deployment,omitempty"`
+
+	// Warnings lists non-fatal problems found in the local artifact. It is empty
+	// when the WASM passes every check cleanly.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Upload installs a contract's bytecode on-chain, addressed by its WASM hash,
@@ -69,12 +73,19 @@ func (s *Service) Upload(ctx context.Context, req UploadRequest) (*UploadResult,
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkRequireNotes(r, req.Notes, req.DryRun); err != nil {
+		return nil, err
+	}
 	signer, err := s.requireSigner()
 	if err != nil {
 		return nil, err
 	}
 
 	wasm, err := s.readWasm(r.Contract)
+	if err != nil {
+		return nil, err
+	}
+	warnings, err := s.checkWasm(wasm, false)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +104,7 @@ func (s *Service) Upload(ctx context.Context, req UploadRequest) (*UploadResult,
 		WasmHash: wasmHashHex,
 		Deployer: signer.Address(),
 		DryRun:   req.DryRun,
+		Warnings: warnings,
 	}
 
 	upload, skipped, err := s.uploadBytecode(ctx, r, signer, wasm, req.DryRun, log)

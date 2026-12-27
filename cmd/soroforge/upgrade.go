@@ -2,8 +2,10 @@ package main
 
 import (
 	"os"
+	"strings"
 	"time"
 
+	"github.com/soroworks/soroforge/internal/config"
 	"github.com/soroworks/soroforge/internal/deploy"
 	"github.com/spf13/cobra"
 )
@@ -72,6 +74,10 @@ refuses rather than hanging. --dry-run never prompts.`,
 				return err
 			}
 
+			if err := runUpgradeBuild(cmd, a.cfg, args[0], wasmHash); err != nil {
+				return err
+			}
+
 			result, err := a.service.Upgrade(cmd.Context(), deploy.UpgradeRequest{
 				Alias:       args[0],
 				Network:     flags.network,
@@ -109,4 +115,14 @@ refuses rather than hanging. --dry-run never prompts.`,
 		"fail instead of warning when the WASM exports no contractspecv0 section")
 
 	return cmd
+}
+
+func runUpgradeBuild(cmd *cobra.Command, cfg *config.Config, alias, wasmHash string) error {
+	if strings.TrimSpace(wasmHash) != "" {
+		return nil
+	}
+	if contract, ok := cfg.Contracts[alias]; ok && contract.BuildCommand != "" {
+		return runBuild(cmd, cfg.Dir(), alias, contract.BuildCommand)
+	}
+	return nil
 }
