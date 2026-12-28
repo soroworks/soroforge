@@ -36,7 +36,7 @@ help:
 		{ desc = "" } \
 	' $(MAKEFILE_LIST)
 
-. PHONY: build
+.PHONY: build
 ## Build the binary into bin/
 build:
 	@mkdir -p $(BIN_DIR)

@@ -6,7 +6,7 @@ contributions are additive and land in one place.
 
 ## Getting set up
 
-You need Go 1.25+ (required by the Stellar SDK) and Docker for Postgres.
+You need Go 1.26+. Docker is only needed for the Postgres tests.
 
 ```bash
 git clone https://github.com/soroworks/soroforge.git

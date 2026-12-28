@@ -1,4 +1,4 @@
-#SoroForge
+# SoroForge
 
 [![CI](https://github.com/soroworks/soroforge/actions/workflows/ci.yml/badge.svg)](https://github.com/soroworks/soroforge/actions/workflows/ci.yml)
 [![Security](https://github.com/soroworks/soroforge/actions/workflows/security.yml/badge.svg)](https://github.com/soroworks/soroforge/actions/workflows/security.yml)
@@ -7,11 +7,90 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/soroworks/soroforge)](go.mod)
 [![License](https://img.shields.io/github/license/soroworks/soroforge)](LICENSE)
 
-Deployment and lifecycle management for Stellar/Soroban smart contracts.
+**Deployment history and `git blame` for Soroban smart contracts.**
 
-SoroForge turns contract deployment into a tracked, repeatable workflow with a
-recorded history — so you manage contracts the way you manage any other deployed
-software.
+An upgradeable Soroban contract can have its code replaced at any time by
+whoever holds the admin key. SoroForge deploys and upgrades your contracts,
+records every change, and checks that record against the ledger. If the code was
+changed any other way, it names the transaction and the account behind it.
+
+It is for teams that run upgradeable contracts on Stellar and need to answer
+"what is live, who put it there, and did anything change that we didn't do?",
+from a terminal, in CI, or over HTTP.
+
+## How to run
+
+You need [Go](https://go.dev/doc/install) 1.21 or newer and an internet
+connection. No Docker, database, wallet or configuration.
+
+```sh
+git clone https://github.com/soroworks/soroforge.git
+cd soroforge
+go run ./cmd/soroforge demo
+```
+
+The first run downloads the Go 1.26 toolchain if you don't have it, then the
+dependencies, and compiles them, which can take several minutes. The demo itself
+takes about a minute. It runs the real commands against live testnet with a
+throwaway key funded by Friendbot:
+
+1. Deploys a small contract and upgrades it from version 1 to version 2.
+2. Replaces the contract's code directly, without telling SoroForge.
+3. Runs `status`, which reports drift, and `blame`, which finds the transaction:
+
+   ```
+   NOT RECORDED  2026-12-28 08:37 UTC  ledger 6484679
+     Code          ed31b8d79aba… -> 8924e507917d…
+     Sent by       GDUIFJYY6OGZOICZ77XYFSPNYP7ZYEWXP7VNJRAQT62P7VUTZCG7CGTX
+     Authorized by GDUIFJYY6OGZOICZ77XYFSPNYP7ZYEWXP7VNJRAQT62P7VUTZCG7CGTX
+     Transaction   5f5b7786edde013feba98671884c59a6fc7019fa7f73bc640f5dfed9eb46966e
+   ```
+
+4. Restores version 2. `status` is clean again, but `blame` still reports the
+   change.
+
+Each run deploys its own contract and prints a link for every step, so you can
+check your run on a block explorer. To run the tests, use `go test ./...`,
+which needs no network or database.
+
+## Verify it on testnet
+
+SoroForge is a command-line tool and has no contract of its own. This is the
+contract from the demo run shown above:
+[`CDVC7D2MN63L5N45QISEN3QPZY73PFZX35UZRCYUPSQEN2TZ5BPHCXQI`](https://stellar.expert/explorer/testnet/contract/CDVC7D2MN63L5N45QISEN3QPZY73PFZX35UZRCYUPSQEN2TZ5BPHCXQI)
+
+| Step | Transaction | Reported by `blame` |
+|---|---|---|
+| Deploy version 1 | [`538dee02…3f202d`](https://stellar.expert/explorer/testnet/tx/538dee0232c5c467352fa2bf9f8b77c5991cc180f0528b2711e95848bf3f202d) | Not a code change |
+| Upgrade to version 2 | [`d7796101…70f039`](https://stellar.expert/explorer/testnet/tx/d7796101120e8894a52ea7afa65fc86fab37aa30ac8901b932b04b8d1070f039) | `recorded` |
+| Code replaced without SoroForge | [`5f5b7786…46966e`](https://stellar.expert/explorer/testnet/tx/5f5b7786edde013feba98671884c59a6fc7019fa7f73bc640f5dfed9eb46966e) | `NOT RECORDED` |
+| Version 2 restored | [`c0486812…5a4e74`](https://stellar.expert/explorer/testnet/tx/c0486812237252c81f0b8856ba6a203522306c644edd96459a83ce1b755a4e74) | `recorded` |
+
+The contract's source is in
+[`internal/demo/testdata/counter`](internal/demo/testdata/counter/src/lib.rs).
+
+## How `blame` works
+
+The Soroban host emits an `executable_update` system event whenever a contract's
+code is replaced. A contract can't forge or suppress it. `blame` reads those
+events from Stellar RPC, matches their transactions against SoroForge's history,
+and reads each transaction for the account that sent it and the addresses that
+authorized it. Those differ when a relayer submits on an admin's behalf.
+
+This also catches code that was swapped and then swapped back. A hash comparison
+sees nothing wrong in that case, because the right code is live again.
+
+## Known limits
+
+- `blame` can only search as far back as the RPC endpoint keeps events,
+  typically seven days. Its output states the ledgers it searched. Run it on a
+  schedule at least that often to leave no gaps.
+- SoroForge detects changes after they happen. It can't prevent one.
+- A contract can only be upgraded if it exposes an upgrade function.
+- `blame`, `verify` and `demo` are newer than the v0.2.0 release. Build from
+  source to use them.
+- Testnet is reset periodically, which removes the contract above. The demo
+  creates a new one each time.
 
 > **Independent project.** SoroForge is an independent, community-built tool. It
 > is not affiliated with, endorsed by, or supported by the Stellar Development
@@ -29,7 +108,7 @@ memory. A week later, nobody can answer:
 - Which WASM hash is live on testnet? On mainnet? Are they the same build?
 - What changed between the version that's live and the one in `main`?
 - Who deployed it, when, and which transaction did it?
-- Has anyone changed it since?
+- Has anyone changed it since, and in which transaction?
 
 The answers live in someone's shell history, if they live anywhere. SoroForge
 records every deploy and upgrade in a database — Postgres or a SQLite file —
@@ -39,7 +118,11 @@ free-form notes — and can verify that record against the chain on demand.
 That last part matters most. A deployment tracker that never checks itself will
 confidently report stale information. `soroforge status` compares the WASM hash
 the contract is *actually* running against the one SoroForge recorded, and tells
-you when they disagree.
+you when they disagree. `soroforge blame` then finds the transaction responsible.
+
+The [Stellar CLI](https://developers.stellar.org/docs/tools/cli) can also deploy
+and upgrade contracts. SoroForge adds the shared history, the check against the
+ledger, and exit codes for CI.
 
 ---
 
@@ -51,11 +134,11 @@ against the live API rather than recalled, and the live smoke tests
 
 | Component | Version | Notes |
 |---|---|---|
-| [`github.com/stellar/go-stellar-sdk`](https://github.com/stellar/go-stellar-sdk) | **v0.7.1** | The SDK repository was renamed from `github.com/stellar/go` in the October 2025 refactor. The old path is not used. |
-| `clients/rpcclient` | (in SDK v0.7.1) | The Soroban RPC client now ships inside the SDK. No separate `stellar-rpc` client module is needed. |
-| `protocols/rpc` | (in SDK v0.7.1) | Request/response types, imported as `protocol`. |
-| Stellar RPC | Protocol 23 era | Field names verified against the SDK source; several differ from older tutorials. |
-| Go | 1.25 | Required by the SDK's own `go.mod`. |
+| [`github.com/stellar/go-stellar-sdk`](https://github.com/stellar/go-stellar-sdk) | **v0.9.0** | The SDK repository was renamed from `github.com/stellar/go` in the October 2025 refactor. The old path is not used. |
+| `clients/rpcclient` | (in SDK v0.9.0) | The Soroban RPC client now ships inside the SDK. No separate `stellar-rpc` client module is needed. |
+| `protocols/rpc` | (in SDK v0.9.0) | Request/response types, imported as `protocol`. |
+| Stellar RPC | 30.0.1, protocol 30 | The testnet version the demo was run against on 2026-12-28. Several field names differ from older tutorials. |
+| Go | 1.26 | Required by `go.mod`. |
 
 Two details that trip up code written from older examples:
 
@@ -235,7 +318,7 @@ docker compose --profile app up -d
 With SQLite — no server, no Docker:
 
 ```bash
-DATABASE_URL="sqlite:///soroforge.db" ./bin/soroforge migrate up
+DATABASE_URL="sqlite://soroforge.db" ./bin/soroforge migrate up
 ```
 
 **2. Configure your project.** From your contract project, after
@@ -296,7 +379,7 @@ A dry run doesn't need `DATABASE_URL`, so it doubles as a config check.
 deployer key, this runs the whole flow against a local SQLite database:
 
 ```bash
-export DATABASE_URL="sqlite:///soroforge.db"
+export DATABASE_URL="sqlite://soroforge.db"
 ./bin/soroforge migrate up
 ./bin/soroforge fund --network testnet
 ./bin/soroforge deploy counter --network testnet --notes "v1.0.0"
@@ -343,7 +426,7 @@ contracts:
 Validate a configuration file locally before deploying:
 
 ```sh
-soroforge validate --config soroforge.yaml
+soroforge config check --offline
 ```
 
 **Networks.** Any number, named freely. The passphrase is required rather than
@@ -565,7 +648,7 @@ soroforge deploy --network testnet --contract counter
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | History database: `postgres://...` or `sqlite:///path/to/file.db`. Required except for `deploy --dry-run`. |
+| `DATABASE_URL` | History database: `postgres://...` or `sqlite://soroforge.db`. Required except for `deploy --dry-run`. |
 | `SOROFORGE_SECRET_KEY` | Deployer secret seed (`S...`). |
 | `SOROFORGE_COSIGNER_KEYSTORES` | Path list (separated like `PATH`) of co-signer keystore files, for a multisig deployer account. See [Security notes](#security-notes-on-key-handling). |
 | `SOROFORGE_KEYSTORE_PATH` | Path to a file containing only the seed, or an encrypted keystore from `soroforge keys encrypt`. |
@@ -590,7 +673,7 @@ soroforge deploy --network testnet --contract counter
 Example — configure a local SQLite database and deployer key via environment variables:
 
 ```sh
-export DATABASE_URL="sqlite:///./soroforge.db"
+export DATABASE_URL="sqlite://soroforge.db"
 export SOROFORGE_SECRET_KEY="S..."
 export SOROFORGE_LOG_FORMAT="json"
 soroforge deploy --network testnet
@@ -619,8 +702,9 @@ regardless of origin.
 Example — deploy a contract and check its on-chain status:
 
 ```sh
-soroforge deploy --network testnet --wasm target/wasm32-unknown-unknown/release/my_contract.wasm
-soroforge status --network testnet
+soroforge deploy counter --network testnet
+soroforge status counter --network testnet
+```
 
 Global flags: `--config/-c`, `--network/-n`, `--log-level`, `--log-format`,
 `--json`. Output goes to stdout and logs to stderr, so `--json` output stays
@@ -651,6 +735,7 @@ of an error printed mid-prompt.
 
 | Command | Description |
 |---|---|
+| `demo` | Deploy, tamper with and repair a contract on testnet, with no setup. |
 | `init` | Write a starter `soroforge.yaml` for the contracts built under `target/`. |
 | `config show` | Print the resolved configuration (networks, contracts, environment); secrets stay `(set)`/`(unset)`. |
 | `config check` | Check config and WASM files; `--offline` skips RPC checks. |
@@ -658,6 +743,8 @@ of an error printed mid-prompt.
 | `deploy --all` | Deploy every configured contract not yet tracked on the network, in alias order. |
 | `upgrade <alias>` | Upload new WASM and invoke the contract's upgrade entrypoint. |
 | `upload <alias>` | Install WASM on-chain without deploying or upgrading; prints the hash for a governance proposal. |
+| `invoke <alias> <fn>` | Call a function on a tracked contract and record it. |
+| `track <alias> <contract-id>` | Adopt a contract that was deployed another way. |
 | `extend <alias>` | Renew a contract's instance and code TTLs before they lapse. |
 | `restore <alias>` | Restore a contract whose entries were archived, keeping its address. |
 | `fund` | Top up the deployer account from the network's Friendbot (test networks only). |
@@ -669,6 +756,8 @@ of an error printed mid-prompt.
 | `history prune-failures` | Remove failed attempts older than `--older-than` (default `90d`); use `--dry-run` to count without deleting. |
 | `status <alias>` | Compare the on-chain WASM hash against the recorded one. |
 | `status --all` | Drift-check every tracked contract on the network, for a single CI gate. |
+| `blame <alias>` | List the transactions that replaced a contract's code, and mark those SoroForge did not make. |
+| `verify <alias>` | Check whether the local WASM build is the one live on-chain. |
 | `diff <alias>` | Show the interface change between two recorded versions, read from the network's SoroVault; `--fail-on-breaking` gates CI. |
 | `networks` | Health-check every configured RPC endpoint: responds? latency, latest ledger, passphrase match. |
 | `serve` | Run the HTTP API. |
@@ -750,8 +839,6 @@ without a `sorovault_url` is an error naming it.
 | `1` | The check could not be completed. |
 | `2` | Drift, untracked, missing, or archived on-chain. |
 
-The five states it reports:
-
 **`verify`** answers the question `status` cannot: is the WASM I just built
 the one that is live? It hashes the alias's local artifact and compares it with
 the tracked contract's on-chain bytecode — to confirm a rebuild is
@@ -765,7 +852,7 @@ no signing key, and `--json` includes both hashes.
 | `2` | Differs: the contract runs different bytecode. |
 | `3` | The contract is not tracked on the network, or not on-chain. |
 
-The four `status` states:
+The five states `status` reports:
 
 - **`in_sync`** — the chain matches the record.
 - **`drift`** — the contract is running bytecode SoroForge didn't deploy.
@@ -774,6 +861,17 @@ The four `status` states:
 - **`missing`** — SoroForge has a record, but the chain has no such contract.
 - **`archived`** — the contract's TTL lapsed and it is no longer callable;
   `soroforge restore <alias>` brings it back.
+
+**`blame` exit codes** match `status`, so it can gate CI the same way:
+
+| Code | Meaning |
+|---|---|
+| `0` | Every change found is recorded, and the live code matches the record. |
+| `1` | The check could not be completed. |
+| `2` | A change was made outside SoroForge, or the contract is not in sync. |
+
+An adopted contract may have changed before `soroforge track` recorded it. Those
+changes are listed as `before tracking` and don't affect the exit code.
 
 **`networks` exit codes** make it usable as a CI preflight gate. Every
 configured network is probed concurrently, each under `--timeout` (default 5s):
@@ -1097,7 +1195,7 @@ storage characteristics differ.
 
 | | Postgres | SQLite |
 |---|---|---|
-| URL form | `postgres://user:pass@host/db` | `sqlite:///soroforge.db` (absolute or project-relative file path) |
+| URL form | `postgres://user:pass@host/db` | `sqlite://soroforge.db` (relative) or `sqlite:///var/lib/soroforge.db` (absolute) |
 | Setup | Server or `docker compose up -d` | None; a file |
 | Driver | `pgx/v5` | `modernc.org/sqlite` (pure Go; `CGO_ENABLED=0` builds keep working) |
 | Best for | Teams, multiple machines, concurrent writers, `serve` with real traffic | Solo use, CI, the laptop, anything where "just a file" beats a server |
@@ -1112,7 +1210,7 @@ an export→import round trip that silently loses data.
 
 ```bash
 # SQLite (single file, no server required)
-export DATABASE_URL="sqlite:///soroforge.db"
+export DATABASE_URL="sqlite://soroforge.db"
 soroforge migrate up
 
 # Postgres (team or multi-machine deployment)
@@ -1132,7 +1230,7 @@ timeout absorbs short bursts, but it is not a shared database).
 
 ```bash
 # No Docker needed
-export DATABASE_URL="sqlite:///./soroforge.db"
+export DATABASE_URL="sqlite://soroforge.db"
 ./bin/soroforge migrate up
 ./bin/soroforge list   # should succeed with an empty history
 ```
@@ -1334,6 +1432,7 @@ internal/netcheck/  concurrent RPC health probes behind `soroforge networks`
 internal/api/       chi HTTP handlers mirroring the CLI
 internal/readiness/ database + per-network RPC probes behind GET /ready
 internal/catalog/   best-effort registration with SoroVault after a deploy
+internal/demo/      the contract `soroforge demo` deploys
 internal/friendbot/ talk to a test network's Friendbot faucet
 ```
 
