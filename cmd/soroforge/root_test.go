@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -125,6 +126,28 @@ func TestRootRegistersLifecycleCommands(t *testing.T) {
 	} {
 		assert.NotNil(t, cmd.Flags().Lookup("extend-ttl"), "%s must expose --extend-ttl", name)
 	}
+}
+
+func TestAppCloseReturnsAllErrorsAndClosesEveryResource(t *testing.T) {
+	firstErr := errors.New("first close failed")
+	secondErr := errors.New("second close failed")
+	var closed []string
+	a := &app{closers: []func() error{
+		func() error {
+			closed = append(closed, "first")
+			return firstErr
+		},
+		func() error {
+			closed = append(closed, "second")
+			return secondErr
+		},
+	}}
+
+	err := a.Close()
+
+	require.ErrorIs(t, err, firstErr)
+	require.ErrorIs(t, err, secondErr)
+	assert.Equal(t, []string{"second", "first"}, closed)
 }
 
 func TestBuildSignerUsesTheExternalCommand(t *testing.T) {

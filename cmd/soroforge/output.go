@@ -19,11 +19,16 @@ import (
 
 func printHistoryCSV(w io.Writer, alias, network string, deployments []store.Deployment) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write([]string{"alias", "network", "when", "action", "wasm_hash", "deployer", "ledger", "tx_hash", "notes"}); err != nil {
+	if err := cw.Write([]string{"alias", "network", "when", "action", "wasm_hash", "deployer", "ledger", "tx_hash", "notes", "actor", "contract_id", "git_commit"}); err != nil {
 		return err
 	}
 	for _, d := range deployments {
-		if err := cw.Write([]string{alias, network, d.CreatedAt.UTC().Format(time.RFC3339), string(d.Action), d.WasmHash, d.DeployerPubkey, formatLedger(d.Ledger), d.TxHash, d.Notes}); err != nil {
+		if err := cw.Write([]string{
+			safeCSVCell(alias), safeCSVCell(network), d.CreatedAt.UTC().Format(time.RFC3339),
+			safeCSVCell(string(d.Action)), safeCSVCell(d.WasmHash), safeCSVCell(d.DeployerPubkey),
+			formatLedger(d.Ledger), safeCSVCell(d.TxHash), safeCSVCell(d.Notes),
+			safeCSVCell(d.Actor), safeCSVCell(d.ContractID), safeCSVCell(d.GitCommit),
+		}); err != nil {
 			return err
 		}
 	}
@@ -37,12 +42,28 @@ func printFailuresCSV(w io.Writer, alias, network string, attempts []store.Attem
 		return err
 	}
 	for _, a := range attempts {
-		if err := cw.Write([]string{alias, network, a.CreatedAt.UTC().Format(time.RFC3339), string(a.Action), string(a.Stage), a.TxHash, a.Error}); err != nil {
+		if err := cw.Write([]string{
+			safeCSVCell(alias), safeCSVCell(network), a.CreatedAt.UTC().Format(time.RFC3339),
+			safeCSVCell(string(a.Action)), safeCSVCell(string(a.Stage)), safeCSVCell(a.TxHash),
+			safeCSVCell(a.Error),
+		}); err != nil {
 			return err
 		}
 	}
 	cw.Flush()
 	return cw.Error()
+}
+
+func safeCSVCell(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 // Output goes to stdout; logs go to stderr. That split is what lets

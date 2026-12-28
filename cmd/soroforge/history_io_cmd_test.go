@@ -224,6 +224,21 @@ func TestHistoryExportWithoutOutWritesJSONToStdout(t *testing.T) {
 	assert.NotContains(t, output, "Exported", "the stdout form must stay pipeable JSON")
 }
 
+func TestHistoryExportReplacesExistingFile(t *testing.T) {
+	configPath, _, exportPath, _ := historyIOSourceFixture(t)
+	require.NoError(t, os.WriteFile(exportPath, []byte("previous export"), 0o600))
+
+	output := runCLI(t, "history", "export", "--out", exportPath, "--config", configPath)
+
+	assert.Contains(t, output, "Exported 2 contract(s) and 3 deployment(s)")
+	raw, err := os.ReadFile(exportPath)
+	require.NoError(t, err)
+	snapshot, err := store.ParseSnapshot(raw)
+	require.NoError(t, err)
+	assert.Len(t, snapshot.Contracts, 2)
+	assert.Len(t, snapshot.Deployments, 3)
+}
+
 func TestHistoryImportRefusesNonEmptyDatabaseWithoutMerge(t *testing.T) {
 	configPath, _, exportPath, _ := historyIOSourceFixture(t)
 	targetURL := newHistoryIOSQLiteURL(t)
