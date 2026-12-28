@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -177,7 +178,7 @@ func (a *app) Close() error {
 	if len(errs) == 0 {
 		return nil
 	}
-	return errs[0]
+	return errors.Join(errs...)
 }
 
 // appOptions selects which dependencies a command needs.
