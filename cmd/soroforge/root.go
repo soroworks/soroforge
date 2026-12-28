@@ -39,13 +39,13 @@ func newRootCmd() *cobra.Command {
 		Short: "Deploy, upgrade, and track Soroban smart contracts",
 		Long: `SoroForge turns Soroban contract deployment into a tracked, repeatable workflow.
 
-Every deploy and upgrade is recorded in Postgres with the contract ID, WASM hash,
+Every deploy and upgrade is recorded in Postgres or SQLite with the contract ID, WASM hash,
 network, deployer address, and transaction — so you can answer which version of
 which contract is live on which network, and who put it there.
 
 Configuration lives in soroforge.yaml. Secrets come from the environment:
 
-  DATABASE_URL             Postgres connection string
+  DATABASE_URL             postgres://... or sqlite://soroforge.db
   SOROFORGE_SECRET_KEY     deployer secret seed (S...), or
   SOROFORGE_KEYSTORE_PATH  path to a file containing the seed, plain or
                            encrypted with "soroforge keys encrypt"
@@ -92,6 +92,9 @@ the README security notes.`,
 		newListCmd(),
 		newHistoryCmd(),
 		newStatusCmd(),
+		newBlameCmd(),
+		newVerifyCmd(),
+		newDemoCmd(),
 		newDiffCmd(),
 		newAliasCmd(),
 		newNetworksCmd(),

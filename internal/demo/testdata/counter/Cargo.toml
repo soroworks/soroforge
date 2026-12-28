@@ -1,0 +1,24 @@
+[package]
+name = "counter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Builds the second bytecode version: increment() adds 10 instead of 1.
+v2 = []
+
+[dependencies]
+soroban-sdk = "25"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+panic = "abort"
+codegen-units = 1
+lto = true

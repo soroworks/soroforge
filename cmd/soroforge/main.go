@@ -11,23 +11,32 @@ import (
 func main() {
 	if err := newRootCmd().Execute(); err != nil {
 		// Cobra has already printed the error, so this only decides the exit
-		// code. Drift gets its own code so CI can distinguish "the check ran
-		// and found a problem" from "the command failed".
-		var drift *driftError
-		if errors.As(err, &drift) {
-			os.Exit(exitCodeDrift)
-		}
-		var unavailable *unavailableError
-		if errors.As(err, &unavailable) {
-			os.Exit(exitCodeUnavailable)
-		}
-		os.Exit(1)
+		// code.
+		os.Exit(exitCode(err))
+	}
+}
+
+// exitCode maps a command's error to the process exit code. Drift gets its own
+// code so CI can distinguish "the check ran and found a problem" from "the
+// command failed".
+func exitCode(err error) int {
+	var drift *driftError
+	var unavailable *unavailableError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &drift):
+		return exitCodeDrift
+	case errors.As(err, &unavailable):
+		return exitCodeUnavailable
+	default:
+		return 1
 	}
 }
 
 const (
-	// exitCodeDrift is returned by `soroforge status` when a contract does not
-	// match its recorded state.
+	// exitCodeDrift is returned by `soroforge status`, `blame` and `verify`
+	// when a contract does not match its recorded state.
 	exitCodeDrift = 2
 
 	// exitCodeUnavailable is returned by `soroforge verify` when there is

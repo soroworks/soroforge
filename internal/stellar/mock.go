@@ -93,6 +93,14 @@ type MockClient struct {
 	// make an entry appear after a bounded number of reads.
 	LedgerEntriesFunc func(ctx context.Context, keysB64 []string) ([]LedgerEntry, error)
 
+	// CodeHistory and CodeHistoryErr configure CodeChanges.
+	CodeHistory    CodeChanges
+	CodeHistoryErr error
+
+	// Authors maps a transaction hash to what TransactionAuthors returns.
+	// Hashes that are absent fail, like a transaction past retention.
+	Authors map[string]TxAuthors
+
 	// LoadAccountErr, if set, makes LoadAccount fail.
 	LoadAccountErr error
 
@@ -105,6 +113,7 @@ type MockClient struct {
 
 var _ Client = (*MockClient)(nil)
 var _ NetworkReporter = (*MockClient)(nil)
+var _ CodeHistoryReader = (*MockClient)(nil)
 
 // NewMockClient returns a client with workable defaults: testnet passphrase, a
 // successful confirmation, and no ledger entries.
@@ -250,6 +259,20 @@ func (m *MockClient) ReportNetworkPassphrase(_ context.Context) (string, error) 
 		return m.ReportPassphrase, nil
 	}
 	return m.Passphrase, nil
+}
+
+// CodeChanges implements CodeHistoryReader.
+func (m *MockClient) CodeChanges(_ context.Context, _ string) (CodeChanges, error) {
+	return m.CodeHistory, m.CodeHistoryErr
+}
+
+// TransactionAuthors implements CodeHistoryReader.
+func (m *MockClient) TransactionAuthors(_ context.Context, txHash string) (TxAuthors, error) {
+	authors, ok := m.Authors[txHash]
+	if !ok {
+		return TxAuthors{}, fmt.Errorf("getTransaction %s: not found", txHash)
+	}
+	return authors, nil
 }
 
 // SendCount reports how many envelopes were submitted. Dry-run tests assert
