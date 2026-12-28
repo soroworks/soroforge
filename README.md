@@ -911,6 +911,10 @@ soroforge history prune-failures --older-than 90d --dry-run
 soroforge history prune-failures --older-than 90d
 ```
 
+For spreadsheet output, `soroforge history <alias> --format csv` includes the
+actor, contract ID, and source commit. Text cells beginning with `=`, `+`, `-`,
+or `@` are prefixed with an apostrophe to prevent spreadsheet formula evaluation.
+
 **`history export` / `history import`** move the entire recorded history
 between databases as a versioned JSON document (`version: 1`; the format is
 documented in [`internal/store/history.go`](internal/store/history.go)).
